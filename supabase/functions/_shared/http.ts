@@ -106,3 +106,12 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Seconds of wall clock we allow one invocation before handing off to a fresh one. */
 export const TIME_BUDGET_MS = 110_000;
+
+/** Admin "Pause AI" switch (app_settings.ai_paused). Checked fresh on every call. */
+export async function isAiPaused(): Promise<boolean> {
+  const { data } = await adminClient().from("app_settings").select("value").eq("key", "ai_paused").maybeSingle();
+  return data?.value === true;
+}
+
+export const AI_PAUSED_MESSAGE =
+  "Our AI features are paused for a short while. Your details are saved; please try again later.";

@@ -98,6 +98,7 @@ export function GovernmentVacancy() {
             {closing.text}
           </span>
         )}
+        {v.withdrawn && <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800">Withdrawn by the department</span>}
         {v.is_readvertisement && <span className="rounded-full bg-black/[0.05] px-2.5 py-1 text-xs font-medium text-ink-soft">Re-advertised</span>}
         <span className="rounded-full bg-black/[0.05] px-2.5 py-1 text-xs font-medium text-ink-soft">
           {v.sector === "national" ? "National department" : `${v.province ?? "Provincial"} provincial government`}

@@ -1,0 +1,24 @@
+{
+  "_note": "Hand labels: good = should score 65+, bad = should stay below 65, okay = either is acceptable.",
+  "dev-junior": {
+    "j-backend": "good", "i-grad-it": "good", "l-it": "okay", "j-senior-architect": "bad", "j-fin-manager": "bad",
+    "j-nurse": "bad", "j-cashier": "bad", "a-electrician": "bad"
+  },
+  "finance-senior": {
+    "j-fin-manager": "good", "j-backend": "bad", "j-cashier": "bad", "l-retail": "bad", "i-grad-it": "bad", "j-nurse": "bad"
+  },
+  "weak-cv": {
+    "j-cashier": "good", "l-retail": "good", "i-retail-expired": "good", "j-fin-manager": "bad", "j-backend": "bad",
+    "l-it": "okay", "j-nurse": "bad"
+  },
+  "matric-engineering": {
+    "b-eng": "good", "b-eng-expired": "good", "a-electrician": "good", "b-accounting": "bad", "b-funza": "bad",
+    "s-masters": "bad", "j-fin-manager": "bad"
+  },
+  "tvet-electrician": {
+    "a-electrician-gp": "good", "a-electrician": "good", "b-eng": "bad", "j-backend": "bad", "l-it": "okay", "s-masters": "bad"
+  },
+  "low-marks-student": {
+    "b-accounting": "bad", "b-funza": "okay", "l-retail": "okay", "b-eng": "bad", "s-masters": "bad"
+  }
+}

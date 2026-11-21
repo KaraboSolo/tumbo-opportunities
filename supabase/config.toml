@@ -393,7 +393,7 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 [functions.adzuna-sync]
 verify_jwt = false
 
-[functions.embed-jobs]
+[functions.embed-opportunities]
 verify_jwt = false
 
 [functions.match-all-users]
@@ -412,4 +412,13 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.ingest-gov-circular]
+verify_jwt = false
+
+[functions.ingest-opportunities]
+verify_jwt = false
+
+[functions.health-check]
+verify_jwt = false
+
+[functions.resume-ai]
 verify_jwt = false

@@ -26,6 +26,7 @@ export interface GovVacancySummary {
   closing_date: string | null;
   reference_numbers: string[];
   application_methods: string[];
+  withdrawn: boolean;
   total_count: number;
 }
 

@@ -122,30 +122,42 @@ export const cvParseUserText = (cv: string) => `Parse this CV.\n\n<cv>\n${cv}\n<
 // 2. Embedding text templates
 // ---------------------------------------------------------------------------
 
-export interface JobRow {
+export interface OpportunityRow {
+  type: string;
   title: string;
-  company: string | null;
+  organisation: string | null;
   city: string | null;
   province: string | null;
   contract_time: string | null;
   contract_type: string | null;
   category_label: string | null;
   description: string | null;
+  requirements_text: string | null;
+  stipend_text: string | null;
+  funding_text: string | null;
+  eligibility: Record<string, unknown> | null;
   enrichment: { seniority?: string; required_skills?: string[] } | null;
 }
 
 const human = (s: string | null) => (s ?? "").replace(/_/g, " ");
 
-export function jobEmbeddingText(j: JobRow): string {
+export function opportunityEmbeddingText(o: OpportunityRow): string {
+  const e = (o.eligibility ?? {}) as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
   return [
-    `Title: ${j.title}`,
-    `Company: ${j.company ?? ""}`,
-    `Location: ${[j.city, j.province].filter(Boolean).join(", ")}`,
-    `Type: ${human(j.contract_time)} ${human(j.contract_type)}`.trimEnd(),
-    `Category: ${j.category_label ?? ""}`,
-    `Seniority: ${j.enrichment?.seniority ?? "unknown"}`,
-    `Skills: ${(j.enrichment?.required_skills ?? []).join(", ")}`,
-    `Description: ${(j.description ?? "").slice(0, 1500)}`,
+    `Type: ${o.type}`,
+    `Title: ${o.title}`,
+    `Organisation: ${o.organisation ?? ""}`,
+    `Location: ${[o.city, o.province].filter(Boolean).join(", ")}`,
+    `Contract: ${human(o.contract_time)} ${human(o.contract_type)}`.trimEnd(),
+    `Category: ${o.category_label ?? ""}`,
+    `Seniority: ${o.enrichment?.seniority ?? "unknown"}`,
+    `Skills: ${(o.enrichment?.required_skills ?? []).join(", ")}`,
+    `Fields of study: ${list(e.fields_of_study)}`,
+    `Education: ${(e.min_education as string) ?? (e.education_text as string) ?? ""}`,
+    `Money: ${o.stipend_text ?? o.funding_text ?? ""}`,
+    `Requirements: ${(o.requirements_text ?? "").slice(0, 600)}`,
+    `Description: ${(o.description ?? "").slice(0, 1500)}`,
   ].join("\n");
 }
 
@@ -157,9 +169,38 @@ export interface Preferences {
   min_salary_zar: number | null;
   job_types: string[];
   aiming_seniority: Seniority | null;
+  opportunity_types?: string[];
+  age?: number | null;
+  citizenship?: "sa_citizen" | "permanent_resident" | "other" | null;
+  unemployed?: boolean | null;
 }
 
-export function profileEmbeddingText(p: ParsedProfile, prefs: Preferences): string {
+export interface StudentProfile {
+  level: string | null; // grade_11, grade_12, tvet, university_1 .. university_4, postgraduate, graduate
+  subjects: { subject: string; percent: number | null }[];
+  average_percent: number | null;
+  field_of_interest: string | null;
+  institution: string | null;
+  province: string | null;
+  age: number | null;
+}
+
+export function profileEmbeddingText(p: ParsedProfile | null, prefs: Preferences, student?: StudentProfile | null): string {
+  const studentLines = student
+    ? [
+      `Student level: ${student.level ?? ""}`,
+      `Field of interest: ${student.field_of_interest ?? ""}`,
+      `Subjects: ${student.subjects.map((s) => s.subject).join(", ")}`,
+      `Institution: ${student.institution ?? ""}`,
+    ]
+    : [];
+  if (!p) {
+    return [
+      `Looking for: ${(prefs.opportunity_types ?? []).join(", ")}`,
+      `Target roles or fields: ${prefs.target_roles.join(", ")}`,
+      ...studentLines,
+    ].join("\n");
+  }
   const quals = [
     ...p.education.map((e) => [e.qualification, e.institution].filter(Boolean).join(", ")),
     ...p.certifications,
@@ -171,6 +212,8 @@ export function profileEmbeddingText(p: ParsedProfile, prefs: Preferences): stri
     `Industries: ${p.industries.join(", ")}`,
     `Qualifications: ${quals.join("; ")}`,
     `Summary: ${p.profile_text}`,
+    `Looking for: ${(prefs.opportunity_types ?? []).join(", ")}`,
+    ...studentLines,
   ].join("\n");
 }
 
@@ -229,6 +272,18 @@ Never use or comment on age, gender, race, nationality, marital status, religion
 GAPS
 "gaps" is an internal list (not shown to the candidate yet) of up to 3 short phrases naming the main requirements the candidate appears to be missing. Empty list if none.
 
+OPPORTUNITY TYPES
+Each item has a "type": job, learnership, internship, apprenticeship, bursary or scholarship. Judge fit by type:
+- job: as described above.
+- learnership, internship, apprenticeship: these are entry-level. Do not penalise a lack of experience. Weigh education level, relevant subjects or field, location, and stated eligibility (age, unemployed, citizenship). A candidate with extensive experience is overqualified: maximum 55.
+- bursary, scholarship: weigh field of study, study level, marks against the stated minimums, and province or institution rules. If the candidate's marks are below a stated minimum: maximum 40. If the candidate has not yet shared marks, do not assume.
+
+STATUS
+Each item has "status" (open, closing_soon, expired, unknown) and "closing_date". Score fit on its own merits and do not lower the score because an item has expired. For expired items, write the reason as usual, and set "closed" to true. Never tell a candidate they can still apply to an expired item.
+
+ELIGIBILITY
+Use "eligibility" fields only as stated. Never infer protected attributes. Do not use targeted groups (for example gender, race, disability) to raise or lower a score.
+
 OUTPUT
 Return one result for every job in the input, using the same id. No extra jobs, no missing jobs.`;
 
@@ -247,8 +302,9 @@ export const rerankSchema = {
           reason: str,
           gaps: strList,
           applied_cap: { type: "STRING", enum: CAPS },
+          closed: { type: "BOOLEAN" },
         },
-        required: ["job_id", "score", "reason", "gaps", "applied_cap"],
+        required: ["job_id", "score", "reason", "gaps", "applied_cap", "closed"],
       },
     },
   },
@@ -261,6 +317,7 @@ export interface RerankResult {
   reason: string;
   gaps: string[];
   applied_cap: string;
+  closed: boolean;
 }
 
 export function isRerankResponse(v: unknown): v is { results: RerankResult[] } {

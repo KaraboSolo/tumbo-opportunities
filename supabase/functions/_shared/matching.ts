@@ -1,25 +1,40 @@
 // The matching funnel: SQL candidates -> Gemini rerank -> keep the best -> save.
 import { adminClient } from "./http.ts";
 import { generateJson, models } from "./gemini.ts";
-import { monthlySalary } from "./email.ts";
+import { formatSalary } from "./email.ts";
 import { isRerankResponse, rerankSchema, rerankSystem, rerankUserText } from "./prompts.ts";
 
 const MIN_SCORE = Number(Deno.env.get("MATCH_MIN_SCORE") ?? 65);
 const MAX_RESULTS = Number(Deno.env.get("MATCH_MAX_RESULTS") ?? 10);
+const MAX_CLOSED = 3; // expired items kept per run, so they never crowd out open ones
 const CANDIDATE_LIMIT = 40;
 
 interface Candidate {
   id: number;
+  type: string;
   title: string;
-  company: string | null;
+  organisation: string | null;
   location_display: string | null;
   salary_min: number | null;
   salary_max: number | null;
   salary_is_predicted: boolean;
+  stipend_text: string | null;
+  funding_text: string | null;
   contract_type: string | null;
   contract_time: string | null;
   description: string | null;
+  requirements_text: string | null;
+  eligibility: Record<string, unknown>;
+  closing_date: string | null;
+  status: string;
   posted_at: string | null;
+}
+
+/** Drops empty values so the model sees a compact eligibility object. */
+function compactEligibility(e: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(e ?? {}).filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && v.length === 0)),
+  );
 }
 
 /**
@@ -36,9 +51,9 @@ export async function matchUser(userId: string, opts: { onlyNew: boolean; source
     .eq("id", userId)
     .single();
   if (error) throw error;
-  if (!profile.embedding || !profile.parsed_profile) throw new Error("Profile has no embedding yet");
+  if (!profile.embedding) throw new Error("Profile has no embedding yet");
 
-  const { data: candidates, error: candError } = await db.rpc("candidate_jobs", {
+  const { data: candidates, error: candError } = await db.rpc("candidate_opportunities", {
     p_user_id: userId,
     p_limit: CANDIDATE_LIMIT,
     p_only_new: opts.onlyNew,
@@ -46,22 +61,32 @@ export async function matchUser(userId: string, opts: { onlyNew: boolean; source
   if (candError) throw candError;
 
   let saved = 0;
-  const jobs = (candidates ?? []) as Candidate[];
-  if (jobs.length > 0) {
+  const items = (candidates ?? []) as Candidate[];
+  if (items.length > 0) {
     // Short numeric ids for the model, mapped back to real ids below.
-    const compact = jobs.map((j, i) => ({
+    const compact = items.map((o, i) => ({
       id: i + 1,
-      title: j.title,
-      company: j.company ?? "Not stated",
-      location: j.location_display ?? "",
-      salary: monthlySalary(j.salary_min, j.salary_max, j.salary_is_predicted) ?? "not stated",
-      contract: [j.contract_type, j.contract_time].filter(Boolean).join(", ").replace(/_/g, " ") || "not stated",
-      posted: j.posted_at?.slice(0, 10) ?? "",
-      description: (j.description ?? "").slice(0, 1200),
+      type: o.type,
+      status: o.status,
+      closing_date: o.closing_date,
+      title: o.title,
+      organisation: o.organisation ?? "Not stated",
+      location: o.location_display ?? "",
+      ...(o.type === "job"
+        ? { salary: formatSalary(o.salary_min, o.salary_max, o.salary_is_predicted) ?? "not stated" }
+        : o.type === "bursary" || o.type === "scholarship"
+        ? { funding: o.funding_text ?? "not stated" }
+        : { stipend: o.stipend_text ?? "not stated" }),
+      contract: [o.contract_type, o.contract_time].filter(Boolean).join(", ").replace(/_/g, " ") || "not stated",
+      posted: o.posted_at?.slice(0, 10) ?? "",
+      eligibility: compactEligibility(o.eligibility),
+      requirements: (o.requirements_text ?? "").slice(0, 500),
+      description: (o.description ?? "").slice(0, 1000),
     }));
 
-    // Never send contact details or the name to the model.
-    const { full_name: _name, ...candidate } = profile.parsed_profile;
+    // Never send contact details or the name to the model. Profile may be student-only.
+    const parsed = profile.parsed_profile ?? {};
+    const { full_name: _name, ...candidate } = parsed;
 
     const response = await generateJson({
       functionName: "match-user",
@@ -75,19 +100,27 @@ export async function matchUser(userId: string, opts: { onlyNew: boolean; source
     });
 
     const seen = new Set<number>();
-    const rows = response.results
-      .filter((r) => r.job_id >= 1 && r.job_id <= jobs.length && !seen.has(r.job_id) && seen.add(r.job_id))
+    const kept = response.results
+      .filter((r) => r.job_id >= 1 && r.job_id <= items.length && !seen.has(r.job_id) && seen.add(r.job_id))
       .filter((r) => r.score >= MIN_SCORE && r.reason.trim() !== "")
-      .sort((a, b) => b.score - a.score)
-      .slice(0, MAX_RESULTS)
-      .map((r) => ({
-        user_id: userId,
-        job_id: jobs[r.job_id - 1].id,
-        score: r.score,
-        reason: r.reason.trim().slice(0, 220),
-        gaps: r.gaps.slice(0, 3),
-        source: opts.source,
-      }));
+      .map((r) => ({ r, item: items[r.job_id - 1] }))
+      .map(({ r, item }) => ({ r, item, closed: r.closed || item.status === "expired" }));
+
+    // Open items first by score; expired ones ranked below and capped.
+    const open = kept.filter((k) => !k.closed).sort((a, b) => b.r.score - a.r.score).slice(0, MAX_RESULTS);
+    const closed = kept.filter((k) => k.closed).sort((a, b) => b.r.score - a.r.score).slice(0, MAX_CLOSED);
+
+    const rows = [...open, ...closed].map(({ r, item, closed }) => ({
+      user_id: userId,
+      job_id: item.id,
+      score: r.score,
+      reason: r.reason.trim().slice(0, 220),
+      gaps: r.gaps.slice(0, 3),
+      closed,
+      source: opts.source,
+      // Closed items are never emailed: mark them as handled.
+      ...(closed ? { notified_at: new Date().toISOString() } : {}),
+    }));
 
     if (rows.length > 0) {
       const { error: insError, count } = await db

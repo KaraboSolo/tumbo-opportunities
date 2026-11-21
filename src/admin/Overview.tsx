@@ -3,10 +3,14 @@ import { Link } from "react-router-dom";
 import { adminRpc, fmt, when } from "../lib/admin";
 import { Alert, Spinner } from "../components/ui";
 import { AdminTitle, DailyBars, StatTile } from "./ui";
+import { AiPauseCard } from "./AiPause";
 
 interface OverviewData {
   users: { total: number; matched: number; onboarding: number; errors: number; new_7d: number; email_confirmed: number; paused: number };
-  jobs: { total: number; active: number; added_24h: number; unembedded: number; last_sync: string | null; api_calls_today: number };
+  jobs: {
+    total: number; active: number; added_24h: number; unembedded: number; last_sync: string | null; api_calls_today: number;
+    pending_review: number; last_crawl: string | null; by_type: Record<string, number>;
+  };
   matches: { total: number; last_7d: number; viewed: number };
   emails: { sent_7d: number; failed_7d: number };
   llm: { calls_7d: number; input_tokens_7d: number; output_tokens_7d: number };
@@ -43,7 +47,8 @@ export function Overview() {
 
   return (
     <div className="animate-rise space-y-8">
-      <AdminTitle title="Overview" subtitle={`Last job sync ${when(jobs.last_sync)}`} />
+      <AdminTitle title="Overview" subtitle={`Last Adzuna sync ${when(jobs.last_sync)} · last crawl ${when(jobs.last_crawl)}`} />
+      <AiPauseCard />
 
       <section>
         <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">People</h2>
@@ -59,12 +64,30 @@ export function Overview() {
       <section>
         <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Jobs and matching</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Active jobs (30 days)" value={fmt(jobs.active)} sub={`${fmt(jobs.added_24h)} added in 24 hours`} />
+          <StatTile label="Open opportunities" value={fmt(jobs.active)} sub={`${fmt(jobs.added_24h)} added in 24 hours`} />
           <StatTile label="Matches" value={fmt(matches.total)} sub={`${fmt(matches.last_7d)} this week · ${viewedPct}% opened`} />
           <StatTile label="Emails sent (7 days)" value={fmt(emails.sent_7d)} sub={emails.failed_7d ? `${fmt(emails.failed_7d)} failed` : "No failures"}
             tone={emails.failed_7d ? "warn" : undefined} />
           <StatTile label="Adzuna calls today" value={fmt(jobs.api_calls_today)} sub={jobs.unembedded ? `${fmt(jobs.unembedded)} jobs waiting to embed` : "All jobs embedded"}
             tone={jobs.unembedded > 500 ? "warn" : undefined} />
+        </div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-2">
+        <Link to="/admin/review" className="rounded-2xl bg-white p-4 shadow-card transition hover:shadow-lift">
+          <p className="text-[13px] font-medium text-ink-soft">Waiting for review</p>
+          <p className="mt-1 text-[26px] font-semibold tabular-nums tracking-tight text-ink">{fmt(jobs.pending_review)}</p>
+          <p className={`mt-0.5 text-xs ${jobs.pending_review ? "text-amber-700" : "text-ink-faint"}`}>
+            {jobs.pending_review ? "Crawled opportunities need a look" : "Queue is clear"}
+          </p>
+        </Link>
+        <div className="rounded-2xl bg-white p-4 shadow-card">
+          <p className="text-[13px] font-medium text-ink-soft">Published by type</p>
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink">
+            {Object.entries(jobs.by_type ?? {}).map(([t, n]) => (
+              <span key={t}><span className="tabular-nums font-semibold">{fmt(n)}</span> <span className="text-ink-soft">{t}</span></span>
+            ))}
+          </p>
         </div>
       </section>
 

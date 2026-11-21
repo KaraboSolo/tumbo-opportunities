@@ -65,34 +65,48 @@ function layout(inner: string, footer: string): string {
 }
 
 export interface DigestJob {
+  type: string;
   title: string;
-  company: string | null;
+  organisation: string | null;
   location_display: string | null;
-  salary: string | null;
+  money: string | null; // salary, stipend or what a bursary covers
+  closing: string | null;
   reason: string;
-  redirect_url: string;
+  apply_url: string;
+  source_name: string | null;
 }
+
+const TYPE_LABEL: Record<string, string> = {
+  job: "Job", learnership: "Learnership", internship: "Internship", apprenticeship: "Apprenticeship",
+  bursary: "Bursary", scholarship: "Scholarship",
+};
 
 export async function digestEmail(userId: string, firstName: string, jobs: DigestJob[]) {
   const site = env("SITE_URL");
   const contact = env("COMPANY_CONTACT", "Tumbo");
   const unsub = await unsubscribeUrl(userId);
   const n = jobs.length;
-  const subject = `${n} new job${n === 1 ? "" : "s"} that fit your profile`;
+  const allJobs = jobs.every((j) => j.type === "job");
+  const noun = allJobs ? "job" : "opportunit";
+  const subject = `${n} new ${noun}${allJobs ? (n === 1 ? "" : "s") : n === 1 ? "y" : "ies"} that fit your profile`;
+  const hasAdzuna = jobs.some((j) => j.source_name === "Adzuna");
 
   const blocks = jobs.map((j) => `
 <div style="padding:16px 0;border-top:1px solid #e5e7eb">
+  <div style="font-size:12px;font-weight:bold;color:${BRAND};text-transform:uppercase;letter-spacing:1px">${esc(TYPE_LABEL[j.type] ?? "Opportunity")}</div>
   <div style="font-size:16px;font-weight:bold">${esc(j.title)}</div>
-  <div style="color:#4b5563">${esc([j.company, j.location_display].filter(Boolean).join(" · "))}</div>
-  ${j.salary ? `<div style="color:#4b5563">${esc(j.salary)}</div>` : ""}
+  <div style="color:#4b5563">${esc([j.organisation, j.location_display].filter(Boolean).join(" · "))}</div>
+  ${j.money ? `<div style="color:#4b5563">${esc(j.money)}</div>` : ""}
+  ${j.closing ? `<div style="color:#4b5563">${esc(j.closing)}</div>` : ""}
   <p style="font-style:italic;margin:8px 0">${esc(j.reason)}</p>
-  <a href="${esc(j.redirect_url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">View job</a>
+  <a href="${esc(j.apply_url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px">View and apply</a>
+  ${j.source_name ? `<div style="color:#9ca3af;font-size:12px;margin-top:6px">Source: ${esc(j.source_name)}</div>` : ""}
 </div>`).join("");
 
   const html = layout(
     `<p>Hi ${esc(firstName)},</p><p>Here are today's best matches for you.</p>${blocks}
 <p style="padding-top:16px"><a href="${site}/matches" style="color:${BRAND}">See all my matches</a></p>`,
-    `Jobs powered by <a href="https://www.adzuna.co.za" style="color:#6b7280">Adzuna</a>.<br>
+    `Never pay to apply. Genuine opportunities don't charge applicants.<br>${hasAdzuna ? 'Jobs powered by <a href="https://www.adzuna.co.za" style="color:#6b7280">Adzuna</a>.<br>' : ""}
 <a href="${esc(unsub)}" style="color:#6b7280">Pause these emails</a> · ${esc(contact)}`,
   );
 
@@ -102,16 +116,18 @@ export async function digestEmail(userId: string, firstName: string, jobs: Diges
     "Here are today's best matches for you.",
     "",
     ...jobs.flatMap((j) => [
-      j.title,
-      [j.company, j.location_display].filter(Boolean).join(" · "),
-      ...(j.salary ? [j.salary] : []),
+      `${TYPE_LABEL[j.type] ?? "Opportunity"}: ${j.title}`,
+      [j.organisation, j.location_display].filter(Boolean).join(" · "),
+      ...(j.money ? [j.money] : []),
+      ...(j.closing ? [j.closing] : []),
       j.reason,
-      `View job: ${j.redirect_url}`,
+      `View and apply: ${j.apply_url}`,
       "",
     ]),
     `See all my matches: ${site}/matches`,
     "",
-    "Jobs powered by Adzuna (https://www.adzuna.co.za)",
+    "Never pay to apply. Genuine opportunities don't charge applicants.",
+    ...(hasAdzuna ? ["Jobs powered by Adzuna (https://www.adzuna.co.za)"] : []),
     `Pause these emails: ${unsub}`,
     contact,
   ].join("\n");
@@ -134,12 +150,10 @@ export function verificationEmail(firstName: string, link: string) {
 
 const rand = (n: number) => `R${Math.round(n).toLocaleString("en-ZA").replace(/,/g, " ")}`;
 
-/** Formats Adzuna's annual salary as a monthly range. */
-export function monthlySalary(min: number | null, max: number | null, predicted: boolean): string | null {
+/** Formats a monthly salary range (opportunities store monthly ZAR). */
+export function formatSalary(min: number | null, max: number | null, predicted: boolean): string | null {
   if (!min && !max) return null;
-  const lo = min ? min / 12 : null;
-  const hi = max ? max / 12 : null;
-  const range = lo && hi && Math.round(lo) !== Math.round(hi) ? `${rand(lo)} to ${rand(hi)}` : rand((lo ?? hi)!);
+  const range = min && max && Math.round(min) !== Math.round(max) ? `${rand(min)} to ${rand(max)}` : rand((min ?? max)!);
   return `${range} per month${predicted ? " (estimated)" : ""}`;
 }
 

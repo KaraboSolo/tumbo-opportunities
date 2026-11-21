@@ -1,9 +1,10 @@
 // Emails a digest of new (daily) matches to each user who wants them.
 // Only confirmed contact emails receive digests. notified_at is set only on success.
+// Expired or closed opportunities are never emailed (addendum section 7).
 // Body: { retry?: true } - hourly retry: only users whose last attempt today failed (max 3 tries).
 // WhatsApp is phase 2.
 import { adminClient, json, requireCron, serve } from "../_shared/http.ts";
-import { digestEmail, firstName, monthlySalary, sendEmail } from "../_shared/email.ts";
+import { digestEmail, firstName, formatSalary, sendEmail } from "../_shared/email.ts";
 
 const MAX_JOBS = 5;
 const MAX_ATTEMPTS = 3;
@@ -13,16 +14,33 @@ interface Row {
   user_id: string;
   score: number;
   reason: string;
-  jobs: {
+  closed: boolean;
+  opportunities: {
+    type: string;
     title: string;
-    company: string | null;
+    organisation: string | null;
     location_display: string | null;
     salary_min: number | null;
     salary_max: number | null;
     salary_is_predicted: boolean;
-    redirect_url: string;
+    stipend_text: string | null;
+    funding_text: string | null;
+    closing_date: string | null;
+    withdrawn: boolean;
+    apply_url: string | null;
+    source_url: string | null;
+    source_name: string | null;
   };
 }
+
+function money(o: Row["opportunities"]): string | null {
+  if (o.type === "job") return formatSalary(o.salary_min, o.salary_max, o.salary_is_predicted);
+  if (o.type === "bursary" || o.type === "scholarship") return o.funding_text;
+  return o.stipend_text;
+}
+
+const closingLine = (date: string | null) =>
+  date ? `Closes ${new Date(`${date}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}` : null;
 
 serve(async (req) => {
   requireCron(req);
@@ -33,7 +51,9 @@ serve(async (req) => {
 
   const { data: pending, error } = await db
     .from("matches")
-    .select("id, user_id, score, reason, jobs(title, company, location_display, salary_min, salary_max, salary_is_predicted, redirect_url)")
+    .select(
+      "id, user_id, score, reason, closed, opportunities(type, title, organisation, location_display, salary_min, salary_max, salary_is_predicted, stipend_text, funding_text, closing_date, withdrawn, apply_url, source_url, source_name)",
+    )
     .is("notified_at", null)
     .eq("source", "daily")
     .gte("created_at", since)
@@ -41,11 +61,18 @@ serve(async (req) => {
     .limit(5000);
   if (error) throw error;
 
+  // Anything that has closed or been withdrawn since it was matched is never sent.
+  const rows = (pending ?? []) as unknown as Row[];
+  const stale = rows.filter((r) => r.closed || r.opportunities.withdrawn || (r.opportunities.closing_date && r.opportunities.closing_date < today));
+  if (stale.length > 0) {
+    await db.from("matches").update({ notified_at: new Date().toISOString() }).in("id", stale.map((r) => r.id));
+  }
+
   const byUser = new Map<string, Row[]>();
-  for (const row of (pending ?? []) as unknown as Row[]) {
+  for (const row of rows.filter((r) => !stale.includes(r))) {
     byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row]);
   }
-  if (byUser.size === 0) return json({ sent: 0, failed: 0, skipped: 0 });
+  if (byUser.size === 0) return json({ sent: 0, failed: 0, skipped: 0, closed_skipped: stale.length });
 
   const { data: profiles, error: pError } = await db
     .from("profiles")
@@ -70,7 +97,7 @@ serve(async (req) => {
 
   let sent = 0, failed = 0, skipped = 0;
   for (const p of profiles ?? []) {
-    const rows = byUser.get(p.id)!;
+    const userRows = byUser.get(p.id)!;
     const a = attempts.get(p.id) ?? { failed: 0, sent: false };
     const wantsEmail = p.notify_email && !p.notifications_paused && p.contact_email && p.contact_email_verified_at;
     if (!wantsEmail || a.failed >= MAX_ATTEMPTS || (body.retry && a.failed === 0)) {
@@ -78,20 +105,23 @@ serve(async (req) => {
       continue;
     }
 
-    const jobs = rows.slice(0, MAX_JOBS).map((r) => ({
-      title: r.jobs.title,
-      company: r.jobs.company,
-      location_display: r.jobs.location_display,
-      salary: monthlySalary(r.jobs.salary_min, r.jobs.salary_max, r.jobs.salary_is_predicted),
+    const items = userRows.slice(0, MAX_JOBS).map((r) => ({
+      type: r.opportunities.type,
+      title: r.opportunities.title,
+      organisation: r.opportunities.organisation,
+      location_display: r.opportunities.location_display,
+      money: money(r.opportunities),
+      closing: closingLine(r.opportunities.closing_date),
       reason: r.reason,
-      redirect_url: r.jobs.redirect_url,
+      apply_url: r.opportunities.apply_url ?? r.opportunities.source_url ?? "",
+      source_name: r.opportunities.source_name,
     }));
-    const email = await digestEmail(p.id, firstName(p.full_name), jobs);
+    const email = await digestEmail(p.id, firstName(p.full_name), items);
 
     try {
       const messageId = await sendEmail(p.contact_email, email.subject, email.html, email.text);
       // The digest links to "See all my matches", so every pending match counts as notified.
-      await db.from("matches").update({ notified_at: new Date().toISOString() }).in("id", rows.map((r) => r.id));
+      await db.from("matches").update({ notified_at: new Date().toISOString() }).in("id", userRows.map((r) => r.id));
       await db.from("notification_log").insert({
         user_id: p.id, channel: "email", kind: "digest", status: "sent", provider_message_id: messageId,
       });
@@ -105,5 +135,5 @@ serve(async (req) => {
     }
   }
 
-  return json({ sent, failed, skipped });
+  return json({ sent, failed, skipped, closed_skipped: stale.length });
 });

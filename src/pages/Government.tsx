@@ -58,6 +58,7 @@ function GovernmentSearch() {
     entry: get("entry") === "1",
     online: get("online") === "1",
     soon: get("soon") === "1",
+    closed: get("closed") === "1",
     sort: get("sort") || "closing_soon",
   });
   const set = <K extends keyof typeof filters>(k: K, v: (typeof filters)[K]) => setFilters((f) => ({ ...f, [k]: v }));
@@ -100,6 +101,7 @@ function GovernmentSearch() {
       p_entry_level: filters.entry,
       p_online_only: filters.online,
       p_closing_within_days: filters.soon ? 7 : null,
+      p_include_closed: filters.closed,
       p_sort: filters.sort === "relevance" && !query.trim() ? "closing_soon" : filters.sort,
       p_limit: PAGE,
       p_offset: offset,
@@ -128,7 +130,7 @@ function GovernmentSearch() {
   }, [query, filters]);
 
   const activeCount = useMemo(
-    () => ["department", "province", "sector", "level", "qualification", "entry", "online", "soon"]
+    () => ["department", "province", "sector", "level", "qualification", "entry", "online", "soon", "closed"]
       .filter((k) => filters[k as keyof typeof filters]).length,
     [filters],
   );
@@ -190,17 +192,18 @@ function GovernmentSearch() {
         <ToggleChip on={filters.entry} onClick={() => set("entry", !filters.entry)}>No experience needed</ToggleChip>
         <ToggleChip on={filters.online} onClick={() => set("online", !filters.online)}>Apply online</ToggleChip>
         <ToggleChip on={filters.soon} onClick={() => set("soon", !filters.soon)}>Closing this week</ToggleChip>
+        <ToggleChip on={filters.closed} onClick={() => set("closed", !filters.closed)}>Include closed</ToggleChip>
       </div>
 
       <div className="mt-5 flex items-center justify-between gap-3 text-sm text-ink-soft" aria-live="polite">
         <span className="flex items-center gap-2">
-          {results === null ? "Searching..." : `${total.toLocaleString("en-ZA")} open ${total === 1 ? "post" : "posts"}`}
+          {results === null ? "Searching..." : `${total.toLocaleString("en-ZA")} ${filters.closed ? "" : "open "}${total === 1 ? "post" : "posts"}`}
           {loading && results !== null && (
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/10 border-t-brand" aria-hidden="true" />
           )}
           {activeCount > 0 && (
             <button type="button" className="font-medium text-brand"
-              onClick={() => setFilters((f) => ({ ...f, department: "", province: "", sector: "", level: "", qualification: "", entry: false, online: false, soon: false }))}>
+              onClick={() => setFilters((f) => ({ ...f, department: "", province: "", sector: "", level: "", qualification: "", entry: false, online: false, soon: false, closed: false }))}>
               Clear filters
             </button>
           )}
@@ -276,11 +279,12 @@ const toneClass = {
 };
 
 function VacancyRow({ v }: { v: GovVacancySummary }) {
-  const closing = closingLabel(v.closing_date);
+  const closing = v.withdrawn ? { text: "Withdrawn", tone: "closed" as const } : closingLabel(v.closing_date);
+  const closed = closing?.tone === "closed";
   const where = centreSummary(v.centres, v.province);
   const salary = annualSalary(v.salary_min, v.salary_max);
   return (
-    <li>
+    <li className={closed ? "bg-black/[0.015]" : ""}>
       <Link to={`/government/${v.id}`}
         className="group flex items-start gap-3 px-4 py-3.5 transition hover:bg-black/[0.02] active:bg-black/[0.04]">
         <div className="min-w-0 flex-1">
@@ -291,7 +295,11 @@ function VacancyRow({ v }: { v: GovVacancySummary }) {
             {v.num_posts > 1 && (
               <span className="inline-flex items-center gap-1"><Icon name="users" className="h-3.5 w-3.5" />{v.num_posts} posts</span>
             )}
-            {closing && <span className={`rounded-full px-2 py-0.5 font-medium ${toneClass[closing.tone]}`}>{closing.text}</span>}
+            {closing && (
+              <span className={`rounded-full px-2 py-0.5 font-medium ${closed ? "bg-red-50 text-red-800" : toneClass[closing.tone]}`}>
+                {closed && !v.withdrawn && v.closing_date ? <>Closed on <strong>{formatDate(v.closing_date, true)}</strong></> : closing.text}
+              </span>
+            )}
           </div>
         </div>
         <Icon name="chevronRight" className="mt-1 h-4 w-4 shrink-0 text-ink-faint transition group-hover:translate-x-0.5" />

@@ -1,5 +1,5 @@
 // Gemini REST client: structured JSON generation and embeddings, with usage logging.
-import { adminClient, env } from "./http.ts";
+import { adminClient, AI_PAUSED_MESSAGE, env, HttpError, isAiPaused } from "./http.ts";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -49,6 +49,7 @@ async function logUsage(functionName: string, model: string, input: number, outp
  * an invalid response.
  */
 export async function generateJson<T>(opts: GenerateOptions<T>): Promise<T> {
+  if (await isAiPaused()) throw new HttpError(503, AI_PAUSED_MESSAGE);
   const body = {
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: [{ role: "user", parts: opts.parts }],
@@ -104,6 +105,7 @@ export async function embedTexts(
   userId?: string | null,
 ): Promise<number[][]> {
   if (texts.length === 0) return [];
+  if (await isAiPaused()) throw new HttpError(503, AI_PAUSED_MESSAGE);
   const model = models.embed();
   const res = await fetch(`${API}/models/${model}:batchEmbedContents`, {
     method: "POST",

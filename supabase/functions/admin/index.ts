@@ -7,16 +7,36 @@
 //       { action: "publish_circular", circular_id, published }
 //       { action: "delete_circular", circular_id }
 //       { action: "run_sync" }                                 run the Adzuna sync now
+//       { action: "review", id, decision: "approve"|"reject"|"trust", note?, edits? }
+//       { action: "update_source", slug, patch }               enabled, status, start_urls, hints, auto_approve, terms_status...
+//       { action: "suggestion", id, decision: "add"|"dismiss" }
+//       { action: "amendment", id, decision: "dismiss" }
 import { adminClient, HttpError, json, requireUser, serve, triggerFunction } from "../_shared/http.ts";
 
-const SETTINGS = new Set(["gov_vacancies_enabled"]);
+const SETTINGS = new Set(["gov_vacancies_enabled", "ai_paused"]);
 
 async function requireAdmin(req: Request): Promise<string> {
   const userId = await requireUser(req);
   const { data } = await adminClient().from("admins").select("user_id").eq("user_id", userId).maybeSingle();
-  if (!data) throw new HttpError(403, "Admins only.");
-  return userId;
+  if (data) return userId;
+  // Also accept app_metadata.role = "admin" (addendum section 3).
+  const { data: user } = await adminClient().auth.admin.getUserById(userId);
+  if (user.user?.app_metadata?.role === "admin") return userId;
+  throw new HttpError(403, "Admins only.");
 }
+
+// Fields an admin may correct before approving (addendum section 12, "edit and approve").
+const EDITABLE = new Set([
+  "type", "title", "organisation", "description", "requirements_text", "location_display", "province", "city",
+  "work_mode", "salary_min", "salary_max", "stipend_text", "funding_text", "work_back_obligation", "reference_number",
+  "opens_date", "closing_date", "closing_date_text", "intake_year", "eligibility", "how_to_apply", "apply_url",
+  "apply_email",
+]);
+const SOURCE_FIELDS = new Set([
+  "enabled", "status", "start_urls", "hints", "auto_approve", "terms_status", "crawl_frequency_hours",
+  "max_pages_per_run", "allowed_domains", "apply_domains", "fetch_method",
+]);
+const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 serve(async (req) => {
   await requireAdmin(req);
@@ -29,6 +49,8 @@ serve(async (req) => {
       const { error } = await db.from("app_settings")
         .upsert({ key: body.key, value: body.value === true, updated_at: new Date().toISOString() });
       if (error) throw error;
+      // Turning AI back on: catch up on everything skipped while paused.
+      if (body.key === "ai_paused" && body.value !== true) triggerFunction("resume-ai", {});
       return json({ ok: true });
     }
 
@@ -84,6 +106,73 @@ serve(async (req) => {
 
     case "run_sync": {
       triggerFunction("adzuna-sync", { mode: "daily" });
+      return json({ ok: true });
+    }
+
+    case "review": {
+      const id = Number(body.id);
+      const { data: opp } = await db.from("opportunities").select("id, source_id").eq("id", id).maybeSingle();
+      if (!opp) throw new HttpError(404, "Opportunity not found.");
+      if (body.decision === "reject") {
+        await db.from("opportunities").update({ review_status: "rejected", review_note: String(body.note ?? "").slice(0, 500) || null })
+          .eq("id", id);
+        return json({ ok: true });
+      }
+      if (body.decision !== "approve" && body.decision !== "trust") throw new HttpError(400, "Unknown decision.");
+      const edits = Object.fromEntries(
+        Object.entries(body.edits ?? {}).filter(([k]) => EDITABLE.has(k)),
+      );
+      // Edited text needs a fresh embedding.
+      const { error } = await db.from("opportunities").update({
+        ...edits,
+        review_status: "approved",
+        review_note: null,
+        ...(Object.keys(edits).length ? { embedding: null } : {}),
+      }).eq("id", id);
+      if (error) throw error;
+      if (body.decision === "trust") await db.from("sources").update({ auto_approve: true }).eq("id", opp.source_id);
+      triggerFunction("embed-opportunities", {});
+      return json({ ok: true });
+    }
+
+    case "update_source": {
+      const patch = Object.fromEntries(Object.entries(body.patch ?? {}).filter(([k]) => SOURCE_FIELDS.has(k)));
+      if (Object.keys(patch).length === 0) throw new HttpError(400, "Nothing to update.");
+      const { error } = await db.from("sources").update(patch).eq("slug", String(body.slug));
+      if (error) throw error;
+      return json({ ok: true });
+    }
+
+    case "suggestion": {
+      const id = Number(body.id);
+      const { data: sug } = await db.from("source_suggestions").select("*").eq("id", id).maybeSingle();
+      if (!sug) throw new HttpError(404, "Suggestion not found.");
+      if (body.decision === "add") {
+        const url = new URL(/^https?:\/\//.test(sug.website) ? sug.website : `https://${sug.website}`);
+        const host = url.hostname.replace(/^www\./, "");
+        const { error } = await db.from("sources").insert({
+          slug: slugify(sug.abbreviation || sug.name),
+          name: sug.name,
+          organisation: sug.name,
+          kind: "html_listing",
+          start_urls: [url.toString()],
+          opp_types: ["learnership", "internship", "bursary"],
+          fetch_method: "http",
+          crawl_frequency_hours: 168,
+          max_pages_per_run: 30,
+          allowed_domains: [host],
+          is_official: true,
+          status: "paused",
+          hints: { notes: "Added from the DHET SETA directory. Check the start URL and add link patterns, then mark it active." },
+        });
+        if (error) throw error;
+      }
+      await db.from("source_suggestions").update({ status: body.decision === "add" ? "added" : "dismissed" }).eq("id", id);
+      return json({ ok: true });
+    }
+
+    case "amendment": {
+      await db.from("gov_amendments").update({ status: "dismissed" }).eq("id", Number(body.id));
       return json({ ok: true });
     }
 

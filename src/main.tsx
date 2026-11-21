@@ -25,6 +25,8 @@ import { Users } from "./admin/Users";
 import { Jobs } from "./admin/Jobs";
 import { GovernmentAdmin } from "./admin/GovernmentAdmin";
 import { Usage } from "./admin/Usage";
+import { Review } from "./admin/Review";
+import { Crawler } from "./admin/Crawler";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -34,6 +36,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Overview />} />
+            <Route path="review" element={<Review />} />
+            <Route path="crawler" element={<Crawler />} />
             <Route path="users" element={<Users />} />
             <Route path="jobs" element={<Jobs />} />
             <Route path="government" element={<GovernmentAdmin />} />

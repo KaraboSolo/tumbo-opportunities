@@ -21,6 +21,7 @@ export function Matching() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
   const started = useRef(false);
 
   // Rotate the messages, stopping on the last one.
@@ -64,6 +65,10 @@ export function Matching() {
     try {
       const res = await callFunction<{ status: string }>("match-user");
       if (res.status === "matched") finish(true);
+      if (res.status === "paused") {
+        done = true;
+        setPaused(true);
+      }
     } catch {
       // Keep polling: the run may still finish on the server.
     }
@@ -75,6 +80,19 @@ export function Matching() {
     if (profile.onboarding_status === "matched") navigate("/results", { replace: true });
     else run();
   }, [profile, run, navigate]);
+
+  if (paused) {
+    return (
+      <div className="mx-auto max-w-md py-12 text-center">
+        <h1 className="text-[28px] font-bold tracking-tight">Your profile is saved</h1>
+        <p className="mt-4 text-[17px] leading-relaxed text-ink-soft">
+          We've paused matching for a short while. We'll find your best opportunities as soon as it's back on and
+          email you when they're ready. You don't need to do anything.
+        </p>
+        <a href="/explore" className="btn-secondary mt-6">Browse opportunities meanwhile</a>
+      </div>
+    );
+  }
 
   if (failed) {
     return (

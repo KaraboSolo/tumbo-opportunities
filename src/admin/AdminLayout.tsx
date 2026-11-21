@@ -3,9 +3,12 @@ import { useAuth } from "../lib/auth";
 import { useIsAdmin } from "../lib/admin";
 import { Icon, type IconName } from "../components/Icon";
 import { Spinner } from "../components/ui";
+import { AiPausedBanner, AiPauseProvider } from "./AiPause";
 
 const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: "/admin", label: "Overview", icon: "sparkles", end: true },
+  { to: "/admin/review", label: "Review queue", icon: "check" },
+  { to: "/admin/crawler", label: "Crawler", icon: "search" },
   { to: "/admin/users", label: "Users", icon: "users" },
   { to: "/admin/jobs", label: "Jobs & emails", icon: "briefcase" },
   { to: "/admin/government", label: "Government", icon: "building" },
@@ -37,6 +40,7 @@ export function AdminLayout() {
     }`;
 
   return (
+    <AiPauseProvider>
     <div className="min-h-screen">
       <div className="brand-gradient h-[3px]" aria-hidden="true" />
       <header className="glass sticky top-0 z-30 border-b border-hairline">
@@ -60,6 +64,7 @@ export function AdminLayout() {
           </div>
         </div>
       </header>
+      <AiPausedBanner />
 
       <div className="mx-auto flex max-w-6xl gap-8 px-4 pb-16 pt-6">
         <nav className="sticky top-20 hidden h-fit w-52 shrink-0 space-y-1 md:block" aria-label="Admin sections">
@@ -82,5 +87,6 @@ export function AdminLayout() {
         </div>
       </div>
     </div>
+    </AiPauseProvider>
   );
 }

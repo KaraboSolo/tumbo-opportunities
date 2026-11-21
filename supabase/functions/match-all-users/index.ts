@@ -1,13 +1,14 @@
 // Runs matching for every matched user who has new jobs, 5 at a time.
 // A failure for one user is logged and skipped. When done, triggers send-notifications.
 // Body: { skip?: string[] } - users that already failed in this chain.
-import { adminClient, json, requireCron, serve, TIME_BUDGET_MS, triggerFunction } from "../_shared/http.ts";
+import { adminClient, isAiPaused, json, requireCron, serve, TIME_BUDGET_MS, triggerFunction } from "../_shared/http.ts";
 import { matchUser } from "../_shared/matching.ts";
 
 const CONCURRENCY = 5;
 
 serve(async (req) => {
   requireCron(req);
+  if (await isAiPaused()) return json({ paused: true, skipped: "match-all-users" });
   const started = Date.now();
   const body = await req.json().catch(() => ({}));
   const skip: string[] = Array.isArray(body.skip) ? body.skip : [];

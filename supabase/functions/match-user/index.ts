@@ -2,7 +2,7 @@
 // Browser (user JWT): first onboarding run or a manual re-run (max once per hour).
 // Cron (x-cron-secret): body { user_id } - only jobs first seen since the last run.
 // The response never contains scores.
-import { adminClient, HttpError, isCronCall, json, rateLimit, requireUser, serve } from "../_shared/http.ts";
+import { adminClient, HttpError, isAiPaused, isCronCall, json, rateLimit, requireUser, serve } from "../_shared/http.ts";
 import { matchUser } from "../_shared/matching.ts";
 
 serve(async (req) => {
@@ -16,6 +16,13 @@ serve(async (req) => {
   }
 
   const userId = await requireUser(req);
+
+  // Paused by an admin: keep the user's place; resume-ai matches them when AI is back on.
+  if (await isAiPaused()) {
+    await db.from("profiles").update({ awaiting_ai: true }).eq("id", userId);
+    return json({ status: "paused" });
+  }
+
   const { data: profile, error } = await db
     .from("profiles")
     .select("onboarding_status, embedding, updated_at")

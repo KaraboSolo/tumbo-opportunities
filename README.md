@@ -1,18 +1,27 @@
-# Tumbo Jobs: AI job matching (South Africa)
+# Tumbo Opportunities: AI opportunity matching (South Africa)
 
-Users upload a CV, confirm their profile and preferences, and get South African jobs (from Adzuna) that fit them, each with a short reason. New matches arrive by email every day.
+Work-seekers upload a CV, students describe their studies and marks, and both get jobs, learnerships, internships,
+apprenticeships, bursaries and scholarships that fit them, each with a short reason. New open matches arrive by email.
+Opportunities come from Adzuna, a crawler of official sites, and (browse-only) the DPSA vacancy circular.
 
-See `PROJECT_SPEC.md` and `GEMINI_PROMPTS.md` for the full design.
+See `PROJECT_SPEC.md`, `GEMINI_PROMPTS.md` and `OPPORTUNITIES_AND_CRAWLER_SPEC.md` for the design, and
+[docs/PRE_LAUNCH.md](docs/PRE_LAUNCH.md) for what must change before a public launch.
 
 ## Layout
 
 ```
-src/                      React + TypeScript + Tailwind front end (Vite)
+src/                      React + TypeScript + Tailwind front end (Vite), incl. /admin
+crawler/                  Node + Playwright crawler run by GitHub Actions (.github/workflows/crawl.yml)
+evals/                    Scoring eval set and runner (deno run evals/run.ts)
 supabase/migrations/      Schema, RLS, my_matches view, SQL helpers, cron jobs
 supabase/functions/       Edge Functions (Deno)
   _shared/                HTTP helpers, Gemini client, prompts, email templates, matching funnel
-  adzuna-sync             Daily pull + resumable 30-day backfill (cron)
-  embed-jobs              Embeds new jobs (chained after sync)
+  adzuna-sync             Daily Adzuna pull + learnership/internship/apprentice searches (cron)
+  embed-opportunities     Embeds new or changed opportunities (chained)
+  ingest-opportunities    The crawler's only door into Supabase (CRAWLER_SECRET)
+  ingest-gov-circular     Reads a DPSA circular PDF into the Government section (+ amendments)
+  health-check            Daily alert email if no crawl finished in 3 days (cron)
+  admin                   Admin actions (review, sources, circulars, settings)
   parse-cv                CV -> structured profile (browser)
   save-profile            Saves edited profile + preferences, embeds profile (browser)
   match-user              Candidate SQL filter -> Gemini rerank -> matches (browser or cron)
@@ -23,7 +32,7 @@ supabase/functions/       Edge Functions (Deno)
   delete-account          POPIA delete of account, CV and matches
 ```
 
-The daily chain is: `adzuna-sync` -> `embed-jobs` -> `match-all-users` -> `send-notifications`. Each function stops after about 110 seconds and hands off to a fresh invocation, so long backfills and big user lists are fine.
+The daily chain is: `adzuna-sync` -> `embed-opportunities` -> `match-all-users` -> `send-notifications`. A crawl run ends with the same `embed-opportunities` -> match -> notify chain. Each function stops after about 110 seconds and hands off to a fresh invocation, so long backfills and big user lists are fine.
 
 ## Setup
 
@@ -91,10 +100,45 @@ Connect the GitHub repo. `netlify.toml` sets the build and the SPA redirect. Set
 
 ## Things to verify against live services
 
-- **Adzuna**: field names (`location.area`, `salary_is_predicted`, `contract_time`) and that salaries are annual. The code converts to monthly (`/12`) in `my_matches`, `candidate_jobs` and emails.
+- **Adzuna**: field names (`location.area`, `salary_is_predicted`, `contract_time`) and that salaries are annual. Adzuna salaries are converted to monthly when synced; opportunities store monthly ZAR.
 - **Gemini**: model names, the thinking parameter for each model (`GEMINI_THINKING_LEVEL` or `GEMINI_THINKING_BUDGET`), and that `gemini-embedding-2` supports `outputDimensionality: 768`.
 - **Zoho CPaaS (email)**: a verified sending domain in your Agent for `EMAIL_FROM_ADDRESS`, the Send Mail Token in `ZOHO_CPAAS_EMAIL_TOKEN`, and `ZOHO_CPAAS_HOST` if your account is on a non-US data centre. WhatsApp through Zoho CPaaS is phase 2.
 
+## Crawler (official sources)
+
+Fourteen sources live in the `sources` table (Admin > Crawler). The crawler fetches politely (identified User-Agent,
+3-6 s between requests per site, 2 at a time, 30 s per page), skips pages whose text has not changed, extracts with
+Gemini (prompt A), validates in plain code, and posts to `ingest-opportunities`. Anything uncertain lands in
+Admin > Review queue. Fee or scam signals are rejected and listed under Admin > Crawler > Fee warnings.
+
+GitHub setup (Settings > Secrets and variables > Actions):
+
+- Secrets: `GEMINI_API_KEY`, `CRAWLER_SECRET` (same value as the Supabase function secret), `SUPABASE_FUNCTIONS_URL`
+  (`https://<project>.supabase.co/functions/v1`). Never the service role key.
+- Variables: `RESPECT_ROBOTS` (`false` for the proof of concept), `GEMINI_MODEL_PARSE`, `MAX_PAGES_PER_RUN`,
+  `CRAWL_DELAY_SECONDS`, `CRAWLER_USER_AGENT`.
+
+Run one source by hand: Actions > Crawl > Run workflow, or
+
+```bash
+gh workflow run crawl.yml -f source=eskom-careers -f force=true
+```
+
+Run locally (reads secrets from `supabase/functions/.env`; uses the installed Edge browser):
+
+```bash
+crawler/run-local.sh --source nyda --force
+```
+
+## Evals
+
+```bash
+GEMINI_API_KEY=... deno run --allow-net --allow-env --allow-read evals/run.ts gemini-3.8-flash
+```
+
+Reports good and bad pairs at 65+, reasons that mention a score or protected attribute, expired items without
+`closed: true`, and tokens and latency. Re-run after every prompt or model change.
+
 ## Not built yet (phase 2)
 
-Job enrichment, WhatsApp (number verification, template messages, STOP handling), feedback buttons, and the `evals/` test set from `GEMINI_PROMPTS.md` section 5.
+Job enrichment, WhatsApp (number verification, template messages, STOP handling), feedback buttons.

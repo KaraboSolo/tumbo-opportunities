@@ -170,6 +170,8 @@ export function GovernmentAdmin() {
         </div>
       </Panel>
 
+      <Amendments />
+
       <section className="space-y-3">
         <h2 className="px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Circulars</h2>
         {circulars.length === 0 && <p className="rounded-2xl bg-white/60 px-5 py-8 text-center text-ink-soft">No circulars yet.</p>}
@@ -267,5 +269,68 @@ function Fact({ label, value }: { label: string; value: string }) {
       <dt className="text-xs text-ink-faint">{label}</dt>
       <dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{value}</dd>
     </div>
+  );
+}
+
+interface AmendmentRow {
+  amendment: {
+    id: number;
+    kind: string;
+    department: string | null;
+    reference_number: string | null;
+    new_closing_date: string | null;
+    original_circular_number: string | null;
+    text: string | null;
+    applied_to: number[];
+    status: "applied" | "unmatched" | "dismissed";
+  };
+  circular_number: number;
+  year: number;
+}
+
+/** DPSA amendments (withdrawn posts, extended closing dates). Unmatched ones need a person. */
+function Amendments() {
+  const [rows, setRows] = useState<AmendmentRow[] | null>(null);
+  const load = () => adminRpc<AmendmentRow[]>("admin_amendments").then(setRows).catch(() => setRows([]));
+  useEffect(() => {
+    load();
+  }, []);
+  if (!rows || rows.length === 0) return null;
+  const unmatched = rows.filter((r) => r.amendment.status === "unmatched").length;
+
+  return (
+    <Panel title={`Amendments${unmatched ? ` · ${unmatched} to check` : ""}`}>
+      <p className="mb-3 text-sm text-ink-soft">
+        Withdrawn posts and extended closing dates are applied automatically when the reference number matches a loaded
+        post. Unmatched ones usually refer to a circular that isn't loaded.
+      </p>
+      <ul className="divide-y divide-hairline">
+        {rows.map(({ amendment: a, circular_number, year }) => (
+          <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-ink">
+                {a.kind.replace(/_/g, " ")}{a.reference_number && ` · Ref ${a.reference_number}`}
+                {a.new_closing_date && ` · new closing date ${a.new_closing_date}`}
+              </p>
+              <p className="text-xs text-ink-soft">
+                {[a.department, `in circular ${circular_number} of ${year}`, a.original_circular_number && `about circular ${a.original_circular_number}`]
+                  .filter(Boolean).join(" · ")}
+              </p>
+              {a.text && <p className="mt-1 text-xs text-ink-faint">{a.text}</p>}
+            </div>
+            <div className="flex items-center gap-2">
+              <StatusPill status={a.status === "applied" ? "ready" : a.status === "unmatched" ? "pending" : a.status} />
+              {a.status === "applied" && <span className="text-xs text-ink-soft">{a.applied_to.length} post(s)</span>}
+              {a.status === "unmatched" && (
+                <button type="button" className="btn-ghost py-1 text-sm"
+                  onClick={() => adminAction("amendment", { id: a.id, decision: "dismiss" }).then(load)}>
+                  Dismiss
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

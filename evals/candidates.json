@@ -1,0 +1,73 @@
+[
+  {
+    "id": "dev-junior",
+    "profile": {
+      "is_cv": true, "headline": "Junior software developer", "location": { "city": "Pretoria", "province": "Gauteng" },
+      "total_years_experience": 2, "seniority_level": "junior",
+      "skills": ["Python", "Java", "REST APIs", "SQL"], "tools": ["Git", "PostgreSQL", "AWS"],
+      "industries": ["Information Technology"],
+      "education": [{ "qualification": "Diploma in Information Technology", "institution": "Tshwane University of Technology", "year_completed": 2024, "nqf_level": 6 }],
+      "certifications": [], "licences": ["Code B"], "languages": ["English", "Setswana"],
+      "profile_text": "Junior developer with two years building web applications in Python and Java, with SQL databases and AWS."
+    },
+    "preferences": { "target_roles": ["Junior Software Developer", "Backend Developer"], "provinces": ["Gauteng"], "remote_ok": true,
+      "min_salary_zar": 15000, "opportunity_types": ["job", "internship", "learnership"], "age": 24, "citizenship": "sa_citizen", "unemployed": false }
+  },
+  {
+    "id": "finance-senior",
+    "profile": {
+      "is_cv": true, "headline": "Financial manager, CA(SA)", "location": { "city": "Johannesburg", "province": "Gauteng" },
+      "total_years_experience": 12, "seniority_level": "senior",
+      "skills": ["Financial reporting", "IFRS", "Budgeting", "Audit"], "tools": ["SAP", "Microsoft Excel"],
+      "industries": ["Mining", "Financial services"],
+      "education": [{ "qualification": "BCom Honours Accounting", "institution": "University of Johannesburg", "year_completed": 2012, "nqf_level": 8 }],
+      "certifications": ["CA(SA)"], "licences": ["Code B"], "languages": ["English"],
+      "profile_text": "Chartered accountant with twelve years in financial reporting and audit in mining and financial services."
+    },
+    "preferences": { "target_roles": ["Financial Manager", "Finance Director"], "provinces": ["Gauteng"], "remote_ok": false,
+      "min_salary_zar": 80000, "opportunity_types": ["job"], "citizenship": "sa_citizen" }
+  },
+  {
+    "id": "weak-cv",
+    "profile": {
+      "is_cv": true, "headline": null, "location": { "city": "Polokwane", "province": "Limpopo" },
+      "total_years_experience": 1, "seniority_level": "entry", "experience_confidence": "low",
+      "skills": ["Customer service"], "tools": [], "industries": ["Retail"],
+      "education": [{ "qualification": "National Senior Certificate", "institution": null, "year_completed": 2022, "nqf_level": 4 }],
+      "certifications": [], "licences": [], "languages": ["Sepedi", "English"],
+      "profile_text": "Matric holder with about a year of retail till and customer service work."
+    },
+    "preferences": { "target_roles": ["Cashier", "Admin Clerk"], "provinces": ["Limpopo"], "remote_ok": false,
+      "opportunity_types": ["job", "learnership", "internship"], "age": 21, "citizenship": "sa_citizen", "unemployed": true }
+  },
+  {
+    "id": "matric-engineering",
+    "profile": {
+      "is_cv": false,
+      "student": { "level": "grade_12", "field_of_interest": "Electrical engineering", "province": "Mpumalanga", "age": 17,
+        "subjects": [{ "subject": "Mathematics", "percent": 78 }, { "subject": "Physical Sciences", "percent": 74 }, { "subject": "English", "percent": 70 }],
+        "average_percent": 73, "institution": "Witbank High School" }
+    },
+    "preferences": { "target_roles": ["Electrical engineering"], "provinces": ["Mpumalanga"], "opportunity_types": ["bursary", "scholarship", "apprenticeship"], "age": 17, "citizenship": "sa_citizen" }
+  },
+  {
+    "id": "tvet-electrician",
+    "profile": {
+      "is_cv": false,
+      "student": { "level": "tvet", "field_of_interest": "Electrical trade", "province": "Gauteng", "age": 20,
+        "subjects": [{ "subject": "Mathematics", "percent": 55 }, { "subject": "Electrical Principles", "percent": 68 }],
+        "average_percent": 60, "institution": "Ekurhuleni East TVET College" }
+    },
+    "preferences": { "target_roles": ["Electrician apprentice"], "provinces": ["Gauteng"], "opportunity_types": ["apprenticeship", "learnership", "internship"], "age": 20, "citizenship": "sa_citizen", "unemployed": true }
+  },
+  {
+    "id": "low-marks-student",
+    "profile": {
+      "is_cv": false,
+      "student": { "level": "grade_12", "field_of_interest": "Accounting", "province": "Eastern Cape", "age": 18,
+        "subjects": [{ "subject": "Mathematics", "percent": 42 }, { "subject": "Accounting", "percent": 50 }],
+        "average_percent": 48, "institution": null }
+    },
+    "preferences": { "target_roles": ["Accounting"], "provinces": ["Eastern Cape"], "opportunity_types": ["bursary", "learnership"], "age": 18, "citizenship": "sa_citizen", "unemployed": true }
+  }
+]

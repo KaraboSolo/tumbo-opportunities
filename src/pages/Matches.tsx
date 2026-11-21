@@ -1,28 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import type { Match } from "../lib/types";
+import { byStatus, type Match } from "../lib/types";
 import { MatchCard } from "../components/MatchCard";
+import { OppFilters } from "../components/OppBadges";
 import { Icon } from "../components/Icon";
 import { Alert, PageTitle, Spinner } from "../components/ui";
 
-type Filter = "all" | "new" | "viewed";
-
-export function Matches() {
+/** Loads my_matches and applies the type and status filters (addendum section 7). */
+export function useMatches() {
   const [matches, setMatches] = useState<Match[] | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState(false);
-
   useEffect(() => {
     supabase
       .from("my_matches")
       .select("*")
-      .order("created_at", { ascending: false })
       .then(({ data, error: e }) => {
         if (e) setError(true);
-        else setMatches((data as Match[]) ?? []);
+        else setMatches(((data as Match[]) ?? []).sort(byStatus));
       });
   }, []);
+  return { matches, setMatches, error };
+}
+
+const isClosed = (m: Match) => m.status === "expired" || m.status === "withdrawn";
+
+export function Matches() {
+  const { matches, setMatches, error } = useMatches();
+  const [types, setTypes] = useState<string[]>([]);
+  const [includeClosed, setIncludeClosed] = useState(false);
+  const [newOnly, setNewOnly] = useState(false);
 
   const markViewed = (m: Match) => {
     if (m.viewed_at) return;
@@ -32,8 +39,15 @@ export function Matches() {
   };
 
   const all = matches ?? [];
-  const newCount = all.filter((m) => !m.viewed_at).length;
-  const shown = all.filter((m) => (filter === "all" ? true : filter === "new" ? !m.viewed_at : !!m.viewed_at));
+  const counts = useMemo(
+    () => all.filter((m) => includeClosed || !isClosed(m)).reduce<Record<string, number>>((c, m) => ({ ...c, [m.type]: (c[m.type] ?? 0) + 1 }), {}),
+    [all, includeClosed],
+  );
+  const closedCount = all.filter(isClosed).length;
+  const shown = all.filter((m) =>
+    (includeClosed || !isClosed(m)) && (types.length === 0 || types.includes(m.type)) && (!newOnly || !m.viewed_at)
+  );
+  const newCount = all.filter((m) => !m.viewed_at && !isClosed(m)).length;
 
   return (
     <div>
@@ -42,18 +56,19 @@ export function Matches() {
         title="My matches"
         subtitle={
           matches && all.length > 0
-            ? `${all.length} role${all.length === 1 ? "" : "s"} picked for your experience. Updated daily.`
-            : "Roles picked for your experience. Updated daily."
+            ? `${all.length - closedCount} open ${all.length - closedCount === 1 ? "match" : "matches"} picked for you. Updated daily.`
+            : "Opportunities picked for your experience and goals. Updated daily."
         }
       />
 
       {all.length > 0 && (
-        <div className="segmented mb-6" role="tablist" aria-label="Filter matches">
-          {(["all", "new", "viewed"] as Filter[]).map((f) => (
-            <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
-              {f === "all" ? "All" : f === "new" ? `New${newCount ? ` · ${newCount}` : ""}` : "Viewed"}
+        <div className="mb-6 space-y-3">
+          <OppFilters types={types} onTypes={setTypes} includeClosed={includeClosed} onIncludeClosed={setIncludeClosed} counts={counts} />
+          {newCount > 0 && (
+            <button type="button" className="chip" aria-pressed={newOnly} onClick={() => setNewOnly(!newOnly)}>
+              New only · {newCount}
             </button>
-          ))}
+          )}
         </div>
       )}
 
@@ -62,11 +77,13 @@ export function Matches() {
 
       {matches && shown.length === 0 && (
         <div className="card py-10 text-center text-ink-soft">
-          {filter === "all"
-            ? "No matches yet. New jobs arrive every day, and we'll let you know as soon as one fits."
-            : filter === "new"
-              ? "You're all caught up."
-              : "You haven't opened any jobs yet."}
+          {all.length === 0
+            ? "No matches yet. New opportunities arrive every day, and we'll let you know as soon as one fits."
+            : newOnly
+            ? "You're all caught up."
+            : !includeClosed && closedCount > 0
+            ? "Nothing open matches these filters. Turn on \"Include closed\" to see programmes that have closed."
+            : "Nothing matches these filters."}
         </div>
       )}
 

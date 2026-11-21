@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { callFunction, supabase } from "../lib/supabase";
-import { isValidWhatsApp, normaliseSaNumber } from "../lib/types";
+import { ALL_OPP_TYPES, isValidWhatsApp, normaliseSaNumber, OPP_TYPES, type ParsedProfile, type StudentProfile } from "../lib/types";
 import { Alert, PageTitle, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useIsAdmin } from "../lib/admin";
@@ -147,15 +147,38 @@ export function Settings() {
         </button>
       </form>
 
+      <OpportunityTypes />
+
       <section>
-        <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Your CV and preferences</h2>
-        <Link to="/onboarding?restart=1" className="panel flex items-center justify-between px-5 py-4 transition hover:bg-white/70">
-          <span>
-            <span className="block text-[15px] font-medium text-ink">Update my CV and preferences</span>
-            <span className="block text-sm text-ink-soft">Upload a newer CV or change what you're looking for.</span>
-          </span>
-          <Icon name="chevronRight" className="h-5 w-5 text-ink-faint" />
-        </Link>
+        <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Your profile</h2>
+        <div className="panel divide-y divide-hairline">
+          <Link to="/onboarding?restart=1&path=cv" className="flex items-center justify-between px-5 py-4 transition hover:bg-black/[0.02]">
+            <span>
+              <span className="block text-[15px] font-medium text-ink">Update my CV and preferences</span>
+              <span className="block text-sm text-ink-soft">Upload a newer CV or change what you're looking for.</span>
+            </span>
+            <Icon name="chevronRight" className="h-5 w-5 text-ink-faint" />
+          </Link>
+          <Link to="/onboarding?restart=1&path=student" className="flex items-center justify-between px-5 py-4 transition hover:bg-black/[0.02]">
+            <span>
+              <span className="block text-[15px] font-medium text-ink">
+                {(profile.parsed_profile as { student?: unknown } | null)?.student ? "Edit my student details" : "Add student details"}
+              </span>
+              <span className="block text-sm text-ink-soft">Your level, subjects and marks, for bursaries and programmes.</span>
+            </span>
+            <Icon name="chevronRight" className="h-5 w-5 text-ink-faint" />
+          </Link>
+          {profile.sensitive_consent_at && (
+            <button type="button" className="w-full px-5 py-4 text-left text-[15px] font-medium text-brand transition hover:bg-black/[0.02]"
+              onClick={async () => {
+                await callFunction("save-profile", { remove_sensitive: true });
+                await refreshProfile();
+                setMessage({ kind: "success", text: "Your optional details were removed." });
+              }}>
+              Remove my optional details (income, disability, other)
+            </button>
+          )}
+        </div>
       </section>
 
       {isAdmin && (
@@ -223,5 +246,55 @@ function Toggle({ label, hint, checked, disabled, onChange }: {
         <span className="absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition peer-checked:translate-x-5" />
       </span>
     </label>
+  );
+}
+
+/** Which kinds of opportunity to match and notify about (addendum section 13). */
+function OpportunityTypes() {
+  const { profile, refreshProfile } = useAuth();
+  const [types, setTypes] = useState<string[]>(profile?.preferences?.opportunity_types ?? ALL_OPP_TYPES);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  if (!profile) return null;
+  const changed = [...types].sort().join() !== [...(profile.preferences?.opportunity_types ?? ALL_OPP_TYPES)].sort().join();
+
+  async function save() {
+    if (!profile) return;
+    setState("saving");
+    try {
+      const pp = profile.parsed_profile as (ParsedProfile & { student?: StudentProfile | null }) | null;
+      await callFunction("save-profile", {
+        parsed_profile: pp?.is_cv ? pp : null,
+        student: pp?.student ?? null,
+        preferences: { ...profile.preferences, opportunity_types: types },
+      });
+      await refreshProfile();
+      setState("saved");
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">What I'm looking for</h2>
+      <div className="card space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {OPP_TYPES.map((t) => (
+            <button key={t.value} type="button" className="chip" aria-pressed={types.includes(t.value)}
+              onClick={() => { setState("idle"); setTypes(types.includes(t.value) ? types.filter((x) => x !== t.value) : [...types, t.value]); }}>
+              {t.plural}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-3">
+          <button type="button" className="btn-primary py-2 text-sm" disabled={!changed || types.length === 0 || state === "saving"} onClick={save}>
+            {state === "saving" ? "Saving..." : "Save"}
+          </button>
+          {state === "saved" && <span className="text-sm text-green-700">Saved. New matches will follow these.</span>}
+          {state === "error" && <span className="text-sm text-red-700">Couldn't save. Please try again.</span>}
+          {types.length === 0 && <span className="text-sm text-ink-soft">Choose at least one.</span>}
+        </div>
+      </div>
+    </section>
   );
 }

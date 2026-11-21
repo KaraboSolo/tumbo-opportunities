@@ -9,9 +9,10 @@
 // stops before the time budget and hands off to a fresh one.
 import { Buffer } from "node:buffer";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "npm:pdf-lib@1.17.1";
-import { adminClient, HttpError, json, requireCron, serve, triggerFunction } from "../_shared/http.ts";
+import { adminClient, HttpError, isAiPaused, json, requireCron, serve, triggerFunction } from "../_shared/http.ts";
 import { generateJson, models } from "../_shared/gemini.ts";
 import {
+  type Amendment,
   type ChunkPost,
   chunkSchema,
   type ChunkSection,
@@ -169,7 +170,51 @@ async function normaliseNames(circularId: number) {
 // Step 1: index and work plan
 // ---------------------------------------------------------------------------
 
-async function startCircular(storagePath: string, replace: boolean): Promise<number> {
+// ---------------------------------------------------------------------------
+// Amendments: withdrawn posts and extended closing dates in earlier circulars
+// ---------------------------------------------------------------------------
+
+const refKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+async function applyAmendments(circularId: number, amendments: Amendment[]) {
+  const db = adminClient();
+  for (const a of amendments) {
+    let matched: number[] = [];
+    if (a.reference_number && (a.kind === "withdrawn" || a.kind === "closing_date_extended")) {
+      const { data: candidates } = await db
+        .from("gov_vacancies")
+        .select("id, department, reference_numbers")
+        .neq("circular_id", circularId)
+        .limit(2000);
+      const ref = refKey(a.reference_number);
+      matched = (candidates ?? [])
+        .filter((v) => v.reference_numbers.some((r: string) => refKey(r) === ref))
+        .filter((v) => !a.department || squash(v.department).includes(squash(a.department).replace(/^department(of)?/, "")) ||
+          squash(a.department).includes(squash(v.department).replace(/^department(of)?/, "")))
+        .map((v) => v.id);
+      if (matched.length > 0) {
+        const patch = a.kind === "withdrawn"
+          ? { withdrawn: true }
+          : validDate(a.new_closing_date) ? { closing_date: validDate(a.new_closing_date) } : null;
+        if (patch) await db.from("gov_vacancies").update(patch).in("id", matched);
+        else matched = [];
+      }
+    }
+    await db.from("gov_amendments").insert({
+      circular_id: circularId,
+      kind: a.kind,
+      department: clean(a.department),
+      reference_number: clean(a.reference_number),
+      new_closing_date: validDate(a.new_closing_date),
+      original_circular_number: clean(a.original_circular_number),
+      text: clean(a.text)?.slice(0, 600) ?? null,
+      applied_to: matched,
+      status: matched.length > 0 ? "applied" : "unmatched",
+    });
+  }
+}
+
+async function startCircular(storagePath: string, replace: boolean, sourceUrl: string | null = null): Promise<number> {
   const db = adminClient();
   const pdf = await loadPdf(storagePath);
 
@@ -204,9 +249,10 @@ async function startCircular(storagePath: string, replace: boolean): Promise<num
       year: index.year,
       issued_on: validDate(index.issued_on),
       storage_path: storagePath,
+      source_url: sourceUrl,
       page_count: pdf.getPageCount(),
       status: "processing",
-      amendments: index.amendments.join("\n\n") || null,
+      amendments: index.amendments.map((a) => a.text).join("\n\n") || null,
     })
     .select("id")
     .single();
@@ -232,6 +278,7 @@ async function startCircular(storagePath: string, replace: boolean): Promise<num
   }
   const { error: chunkError } = await db.from("gov_ingest_chunks").insert(chunks);
   if (chunkError) throw chunkError;
+  await applyAmendments(circular.id, index.amendments);
   return circular.id;
 }
 
@@ -548,13 +595,14 @@ async function finish(circularId: number, pdf: PDFDocument, circular: { id: numb
 
 serve(async (req) => {
   requireCron(req);
+  if (await isAiPaused()) throw new HttpError(503, "AI is paused. Turn it back on in the admin portal to read circulars.");
   const started = Date.now();
   const body = await req.json().catch(() => ({}));
   const db = adminClient();
 
   let circularId: number;
   if (typeof body.storage_path === "string") {
-    circularId = await startCircular(body.storage_path, body.replace === true);
+    circularId = await startCircular(body.storage_path, body.replace === true, typeof body.source_url === "string" ? body.source_url : null);
   } else if (Number.isInteger(body.circular_id)) {
     circularId = body.circular_id;
     // Re-run chosen chunks (by their first page), e.g. after a prompt fix.
