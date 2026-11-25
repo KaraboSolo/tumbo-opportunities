@@ -6,7 +6,10 @@ cd "$(dirname "$0")"
 ENV_FILE=../supabase/functions/.env
 get() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r'; }
 
-export SUPABASE_FUNCTIONS_URL="${SUPABASE_FUNCTIONS_URL:-https://liyxwmvlnfixaqjgssbq.supabase.co/functions/v1}"
+# Project URL comes from the git-ignored ../.env.local, so it is never committed
+# (Netlify's secret scan fails the build if VITE_SUPABASE_URL appears in repo files).
+PROJECT_URL="$(grep -E '^VITE_SUPABASE_URL=' ../.env.local | head -1 | cut -d= -f2- | tr -d '\r')"
+export SUPABASE_FUNCTIONS_URL="${SUPABASE_FUNCTIONS_URL:-$PROJECT_URL/functions/v1}"
 export CRAWLER_SECRET="$(get CRAWLER_SECRET)"
 export GEMINI_API_KEY="$(get GEMINI_API_KEY)"
 export GEMINI_MODEL_PARSE="$(get GEMINI_MODEL_PARSE)"
