@@ -20,7 +20,8 @@ From OPPORTUNITIES_AND_CRAWLER_SPEC.md sections 2 and 17, plus what we learned b
 - [ ] **Legal review of the under-18 flow.** Students under 18 must have a parent or guardian's consent before their details are kept (onboarding asks age first, then guardian name, contact and consent). Get advice on whether the guardian must be verified.
 - [ ] **Sensitive-data consent text** (household income, disability, other). Shown in onboarding and stored with `sensitive_consent_at`. Have it reviewed. Disability is never used to filter or rank and never sent to Gemini.
 - [ ] **Privacy policy**: the current page is placeholder wording. Add the crawler sources, Gemini as a processor, guardian consent, and how to delete data.
-- [ ] Contact-email and WhatsApp verification before any digest (email done; WhatsApp is phase 2).
+- [ ] **Unconfirmed emails get job alerts** (changed 2026-11-21 for the prototype). Because signup has no email confirmation, anyone could enter someone else's address and that person would receive digests. Before launch, decide whether to require confirmation again (one line in `send-notifications`), and watch bounce and spam-complaint rates in Zoho CPaaS, which affect deliverability. Every digest keeps its one-click pause link.
+- [ ] WhatsApp number verification before any WhatsApp message (phase 2).
 
 ## AI
 

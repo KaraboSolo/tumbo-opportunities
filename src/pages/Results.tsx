@@ -35,14 +35,6 @@ export function Results() {
 
   return (
     <div>
-      {profile && !profile.contact_email_verified_at && profile.notify_email && (
-        <div className="mb-6">
-          <Alert kind="info">
-            Please confirm your email so we can send you new matches. Check your inbox, or{" "}
-            <Link to="/settings" className="font-medium underline">resend the link in Settings</Link>.
-          </Alert>
-        </div>
-      )}
 
       {matches.length === 0 ? (
         <>

@@ -116,7 +116,7 @@ export function Settings() {
                 "Confirmed."
               ) : (
                 <>
-                  Not confirmed yet. We only email confirmed addresses.{" "}
+                  Not confirmed yet. Confirming helps make sure your alerts reach you.{" "}
                   <button type="button" className="text-brand underline" onClick={resend}>Resend link</button>
                 </>
               )}

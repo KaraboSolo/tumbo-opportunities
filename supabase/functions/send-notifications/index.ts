@@ -1,5 +1,6 @@
 // Emails a digest of new (daily) matches to each user who wants them.
-// Only confirmed contact emails receive digests. notified_at is set only on success.
+// Digests go to the contact email whether or not it has been confirmed (owner's decision,
+// 2026-11-21; see docs/PRE_LAUNCH.md). notified_at is set only on success.
 // Expired or closed opportunities are never emailed (addendum section 7).
 // Body: { retry?: true } - hourly retry: only users whose last attempt today failed (max 3 tries).
 // WhatsApp is phase 2.
@@ -76,7 +77,7 @@ serve(async (req) => {
 
   const { data: profiles, error: pError } = await db
     .from("profiles")
-    .select("id, full_name, contact_email, contact_email_verified_at, notify_email, notifications_paused")
+    .select("id, full_name, contact_email, notify_email, notifications_paused")
     .in("id", [...byUser.keys()]);
   if (pError) throw pError;
 
@@ -99,7 +100,7 @@ serve(async (req) => {
   for (const p of profiles ?? []) {
     const userRows = byUser.get(p.id)!;
     const a = attempts.get(p.id) ?? { failed: 0, sent: false };
-    const wantsEmail = p.notify_email && !p.notifications_paused && p.contact_email && p.contact_email_verified_at;
+    const wantsEmail = p.notify_email && !p.notifications_paused && p.contact_email;
     if (!wantsEmail || a.failed >= MAX_ATTEMPTS || (body.retry && a.failed === 0)) {
       skipped++;
       continue;

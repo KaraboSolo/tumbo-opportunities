@@ -152,7 +152,7 @@ export function Explore() {
         <span>
           {results === null
             ? "Searching..."
-            : `${total.toLocaleString("en-ZA")} ${total === 1 ? "opportunity" : "opportunities"}${filtered ? "" : includeClosed ? "" : " open now"}`}
+            : `${total > 1000 ? "1 000+" : total.toLocaleString("en-ZA")} ${total === 1 ? "opportunity" : "opportunities"}${filtered ? "" : includeClosed ? "" : " open now"}`}
         </span>
         {loading && results !== null && (
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/10 border-t-brand" aria-hidden="true" />
