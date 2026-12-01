@@ -5,11 +5,13 @@ import type { Source } from "./api.js";
 import type { Extracted } from "./extract.js";
 import { cleanUrl } from "./clean.js";
 import { resolveRedirect } from "./fetcher.js";
+import { isBursarySource } from "./bursary.js";
 
 const TYPES = ["job", "learnership", "internship", "apprenticeship", "bursary", "scholarship"];
 const NEEDS_CLOSING = ["job", "learnership", "internship", "apprenticeship"];
 const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|aol)\./i;
 const SHORTENERS = /^(tinyurl\.com|bit\.ly|t\.co|ow\.ly|goo\.gl|rebrand\.ly|is\.gd|cutt\.ly|shorturl\.at)$/i;
+const GUARANTEED = /\bguarantee(d)?\b[^.]{0,40}\b(award|bursary|scholarship|funding|placement|selection)\b|\b(award|bursary|scholarship|funding)\b[^.]{0,40}\bguarantee(d)?\b/i;
 const SCAM_TEXT = /(pay|deposit|transfer)\s+(a|the|an)?\s*(registration|admin|administration|processing|placement|uniform|medical|application)?\s*fee|send money|whatsapp only|apply (via|on) whatsapp only|e-?wallet/i;
 
 export type Verdict =
@@ -39,10 +41,21 @@ function distance(a: string, b: string): number {
 const label = (host: string) => host.split(".").slice(0, -1).join(".").replace(/^www\./, "");
 
 function looksAlike(host: string, domains: string[]): boolean {
-  return domains.filter((d) => d !== "*").some((d) => {
+  const known = domains.filter((d) => d !== "*").map((d) => d.toLowerCase());
+  // A domain that is itself on the list is never an imitation (sasolbursaries.com beside sasol.com).
+  if (known.some((d) => host === d || host.endsWith(`.${d}`))) return false;
+  return known.some((d) => {
     const a = label(host), b = label(d.toLowerCase());
     return a !== b && (distance(a, b) <= 2 || a.replace(/-/g, "") === b.replace(/-/g, "") || a.includes(b) && !host.endsWith(d));
   });
+}
+
+/** "Guaranteed award" wording that is not negated. */
+function hasGuarantee(text: string): boolean {
+  const m = text.match(GUARANTEED);
+  if (!m) return false;
+  const before = text.slice(Math.max(0, (m.index ?? 0) - 40), m.index).toLowerCase();
+  return !/\b(not|never|no|cannot|can't|does not|doesn't)\b/.test(before);
 }
 
 /** Payment or WhatsApp-only wording that is not negated ("never pay a fee" is fine). */
@@ -62,6 +75,8 @@ function monthsFromToday(date: string): number {
 export async function validate(source: Source, pageUrl: string, raw: Extracted, pageText: string): Promise<Verdict> {
   const item: Extracted = { ...raw };
   if (!item.title?.trim() || !TYPES.includes(item.type)) return { ok: false, reason: "missing_title_or_type", item };
+  const bursaryOnly = isBursarySource(source.opp_types);
+  if (bursaryOnly && item.type !== "bursary" && item.type !== "scholarship") return { ok: false, reason: "out_of_scope_type", item };
 
   const page = cleanUrl(pageUrl);
   if (!page || !onDomains(page, source.allowed_domains)) return { ok: false, reason: "page_off_domain", item };
@@ -78,7 +93,12 @@ export async function validate(source: Source, pageUrl: string, raw: Extracted, 
     } else {
       item.apply_url = url;
       const host = hostOf(url);
-      if (looksAlike(host, [...source.allowed_domains, ...applyDomains])) return { ok: false, reason: "lookalike_domain", item };
+      if (looksAlike(host, [...source.allowed_domains, ...applyDomains])) {
+        // Registries that list many funders (apply_domains "*") review everything anyway, and real funders
+        // can sit one letter away from the registry (kaad.de beside daad.de). Elsewhere it is a scam signal.
+        if (!applyDomains.includes("*")) return { ok: false, reason: "lookalike_domain", item };
+        flags.push(`apply domain ${host} looks like a known domain: check it`);
+      }
       if (!onDomains(url, applyDomains)) return { ok: false, reason: "apply_link_off_domain", item };
       if (applyDomains.includes("*")) flags.push("apply link on another organisation's site");
     }
@@ -88,6 +108,7 @@ export async function validate(source: Source, pageUrl: string, raw: Extracted, 
   // Only the opportunity's own text: whole pages often carry "we never charge a fee" warnings.
   const text = [item.title, item.description, item.how_to_apply, item.requirements_text].join(" ");
   if (hasScamSignal(text)) return { ok: false, reason: "scam_signals", item };
+  if (bursaryOnly && hasGuarantee(text)) return { ok: false, reason: "scam_signals", item };
   if (item.apply_email && FREE_MAIL.test(item.apply_email) && source.is_official) {
     return { ok: false, reason: "free_mail_contact", item };
   }
@@ -100,6 +121,7 @@ export async function validate(source: Source, pageUrl: string, raw: Extracted, 
     else if (m < -24) flags.push("closing date more than 24 months ago");
   }
   if (!item.closing_date && NEEDS_CLOSING.includes(item.type)) flags.push("no closing date");
+  if (item.is_international === true && !item.host_country) flags.push("international but no host country");
 
   return { ok: true, item, flags };
 }

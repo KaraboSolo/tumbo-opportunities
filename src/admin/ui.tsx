@@ -39,9 +39,13 @@ export function Panel({ title, action, children }: { title: string; action?: Rea
  * Single-series daily bar chart. One hue (brand), thin bars with rounded tops,
  * 2px gaps, recessive baseline, and a hover tooltip per bar.
  */
-export function DailyBars({ title, data }: { title: string; data: { day: string; value: number }[] }) {
+export function DailyBars({ title, data, format = (n: number) => n.toLocaleString("en-ZA") }: {
+  title: string;
+  data: { day: string; value: number }[];
+  format?: (n: number) => string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...data.map((d) => d.value));
+  const max = Math.max(Number.EPSILON, ...data.map((d) => d.value));
   const total = data.reduce((n, d) => n + d.value, 0);
   const label = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
 
@@ -49,7 +53,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
     <figure className="rounded-2xl bg-white p-4 shadow-card">
       <figcaption className="flex items-baseline justify-between">
         <span className="text-[13px] font-medium text-ink-soft">{title}</span>
-        <span className="text-[13px] tabular-nums text-ink-faint">{total.toLocaleString("en-ZA")} in {data.length} days</span>
+        <span className="text-[13px] tabular-nums text-ink-faint">{format(total)} in {data.length} days</span>
       </figcaption>
       <div className="relative mt-4 h-28" onMouseLeave={() => setHover(null)}>
         <div className="flex h-full items-end gap-[2px] border-b border-hairline">
@@ -58,7 +62,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
               key={d.day}
               className="relative flex h-full flex-1 items-end"
               onMouseEnter={() => setHover(i)}
-              aria-label={`${label(d.day)}: ${d.value}`}
+              aria-label={`${label(d.day)}: ${format(d.value)}`}
               role="img"
             >
               <div
@@ -73,7 +77,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
             className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-ink px-2 py-1 text-xs text-white shadow"
             style={{ left: `${((hover + 0.5) / data.length) * 100}%` }}
           >
-            <span className="tabular-nums">{data[hover].value.toLocaleString("en-ZA")}</span> · {label(data[hover].day)}
+            <span className="tabular-nums">{format(data[hover].value)}</span> · {label(data[hover].day)}
           </div>
         )}
       </div>
@@ -110,6 +114,12 @@ const STATUS_TONE: Record<string, string> = {
   pending: "bg-black/[0.05] text-ink-soft",
   error: "bg-red-50 text-red-700",
   failed: "bg-red-50 text-red-700",
+  resolved: "bg-green-50 text-green-800",
+  matched_existing: "bg-green-50 text-green-800",
+  resolving: "bg-brand/[0.08] text-brand",
+  new: "bg-brand/[0.08] text-brand",
+  no_official_found: "bg-amber-50 text-amber-900",
+  suspected_scam: "bg-red-50 text-red-700",
 };
 
 /** Status label with text, never colour alone. */

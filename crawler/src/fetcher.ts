@@ -108,7 +108,11 @@ async function viaHttp(url: string): Promise<Fetched> {
   });
   const contentType = res.headers.get("content-type") ?? "";
   if (contentType.includes("pdf") || /\.pdf($|\?)/i.test(res.url)) {
-    return { url: res.url, status: res.status, contentType, bytes: new Uint8Array(await res.arrayBuffer()), via: "http" };
+    // Trust the bytes, not the link: some ".pdf" links return an HTML page (e.g. a login or error page).
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const isPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46; // %PDF
+    if (isPdf) return { url: res.url, status: res.status, contentType: "application/pdf", bytes, via: "http" };
+    return { url: res.url, status: res.status, contentType: "text/html", html: new TextDecoder().decode(bytes), via: "http" };
   }
   return { url: res.url, status: res.status, contentType, html: await res.text(), via: "http" };
 }

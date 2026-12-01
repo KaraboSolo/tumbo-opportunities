@@ -50,7 +50,8 @@ export const sha256 = (data: string | Uint8Array) => createHash("sha256").update
 export function looksLikeLoginWall(html: string, text: string): boolean {
   const hasPassword = /<input[^>]+type=["']?password/i.test(html);
   const loginWords = /(log ?in|sign ?in|register) (to|in order to) (view|see|apply|access)|please (log ?in|sign ?in)/i.test(text);
-  return (hasPassword && text.length < 2500) || loginWords;
+  // Only short pages count: long public pages often say "register to apply" about a programme.
+  return text.length < 3000 && (hasPassword || loginWords);
 }
 
 /** A bot-verification or CAPTCHA page. The crawler never tries to get past these. */

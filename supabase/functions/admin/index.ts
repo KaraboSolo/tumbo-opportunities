@@ -11,6 +11,8 @@
 //       { action: "update_source", slug, patch }               enabled, status, start_urls, hints, auto_approve, terms_status...
 //       { action: "suggestion", id, decision: "add"|"dismiss" }
 //       { action: "amendment", id, decision: "dismiss" }
+//       { action: "lead", id, decision: "reject"|"add_org"|"approve_manual", note?, org_name?, domain? }
+//       { action: "organisation", id?, patch: { name, aliases, official_domains, apply_domains, careers_urls } }
 import { adminClient, HttpError, json, requireUser, serve, triggerFunction } from "../_shared/http.ts";
 
 const SETTINGS = new Set(["gov_vacancies_enabled", "ai_paused"]);
@@ -30,12 +32,34 @@ const EDITABLE = new Set([
   "type", "title", "organisation", "description", "requirements_text", "location_display", "province", "city",
   "work_mode", "salary_min", "salary_max", "stipend_text", "funding_text", "work_back_obligation", "reference_number",
   "opens_date", "closing_date", "closing_date_text", "intake_year", "eligibility", "how_to_apply", "apply_url",
-  "apply_email",
+  "apply_email", "coverage", "other_costs_text", "is_international", "host_country", "host_institution", "degree_level",
+  "field_of_study_text", "requires_admission_offer", "language_requirements", "typical_window_text", "is_recurring",
 ]);
 const SOURCE_FIELDS = new Set([
-  "enabled", "status", "start_urls", "hints", "auto_approve", "terms_status", "crawl_frequency_hours",
+  "enabled", "status", "status_reason", "start_urls", "hints", "auto_approve", "terms_status", "crawl_frequency_hours",
   "max_pages_per_run", "allowed_domains", "apply_domains", "fetch_method",
 ]);
+const domainOf = (s: string) => {
+  try {
+    return new URL(/^https?:\/\//.test(s) ? s : `https://${s}`).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+/** Adds a domain to an organisation, creating the organisation when it is new. */
+async function addOrgDomain(name: string, domain: string) {
+  const db = adminClient();
+  const { data: org } = await db.from("organisations").select("id, official_domains").ilike("name", name).maybeSingle();
+  if (org) {
+    const domains = [...new Set([...(org.official_domains ?? []), domain])];
+    await db.from("organisations").update({ official_domains: domains }).eq("id", org.id);
+  } else {
+    const { error } = await db.from("organisations").insert({ name, official_domains: [domain], created_by: "admin", org_type: "funder" });
+    if (error) throw error;
+  }
+}
+
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 serve(async (req) => {
@@ -147,7 +171,11 @@ serve(async (req) => {
       const id = Number(body.id);
       const { data: sug } = await db.from("source_suggestions").select("*").eq("id", id).maybeSingle();
       if (!sug) throw new HttpError(404, "Suggestion not found.");
-      if (body.decision === "add") {
+      if (body.decision === "add" && sug.from_lead_id) {
+        await addOrgDomain(sug.organisation_name ?? sug.name ?? sug.domain, sug.domain ?? sug.website);
+        await db.from("leads").update({ status: "new", attempts: 0, last_checked_at: null }).eq("id", sug.from_lead_id)
+          .in("status", ["no_official_found", "resolving"]);
+      } else if (body.decision === "add") {
         const url = new URL(/^https?:\/\//.test(sug.website) ? sug.website : `https://${sug.website}`);
         const host = url.hostname.replace(/^www\./, "");
         const { error } = await db.from("sources").insert({
@@ -168,6 +196,70 @@ serve(async (req) => {
         if (error) throw error;
       }
       await db.from("source_suggestions").update({ status: body.decision === "add" ? "added" : "dismissed" }).eq("id", id);
+      return json({ ok: true });
+    }
+
+    case "lead": {
+      const id = Number(body.id);
+      const { data: lead } = await db.from("leads").select("*").eq("id", id).maybeSingle();
+      if (!lead) throw new HttpError(404, "Lead not found.");
+      if (body.decision === "reject") {
+        await db.from("leads").update({ status: "rejected", note: String(body.note ?? "Rejected by an admin.").slice(0, 500) }).eq("id", id);
+        return json({ ok: true });
+      }
+      if (body.decision === "add_org") {
+        // The funder and its official domain: the lead is checked again on the next crawl.
+        const name = String(body.org_name ?? lead.organisation_guess ?? "").trim().slice(0, 200);
+        const domain = domainOf(String(body.domain ?? ""));
+        if (!name || !domain) throw new HttpError(400, "Give the organisation name and its official domain.");
+        await addOrgDomain(name, domain);
+        await db.from("leads").update({ status: "new", attempts: 0, last_checked_at: null, note: `Organisation added: ${name} (${domain}).` })
+          .eq("id", id);
+        return json({ ok: true });
+      }
+      if (body.decision !== "approve_manual") throw new HttpError(400, "Unknown decision.");
+      // Published from the lead alone: marked unverified, shown with a warning and never sent in notifications.
+      const { data: holder } = await db.from("sources").select("id, name").eq("slug", "lead-resolved").single();
+      const c = lead.claimed ?? {};
+      const type = ["bursary", "scholarship"].includes(lead.type_guess) ? lead.type_guess : "bursary";
+      const { data: opp, error } = await db.from("opportunities").insert({
+        type,
+        source_id: holder!.id,
+        source_name: holder!.name,
+        source_key: `manual-lead-${id}`,
+        title: lead.title,
+        organisation: lead.organisation_guess,
+        closing_date: /^\d{4}-\d{2}-\d{2}$/.test(c.closing_date_iso ?? "") ? c.closing_date_iso : null,
+        closing_date_text: c.closing_date ?? null,
+        intake_year: Number.isInteger(c.intake_year) ? c.intake_year : null,
+        host_country: c.host_country ?? null,
+        apply_url: lead.official_url_candidates?.[0] ?? lead.lead_url,
+        source_url: lead.lead_url,
+        verification_status: "unverified",
+        review_status: "approved",
+        review_note: "Approved manually from a third-party lead. Not checked against an official page.",
+        content_hash: `manual-lead-${id}`,
+        last_seen_at: new Date().toISOString(),
+      }).select("id").single();
+      if (error) throw error;
+      await db.from("leads").update({ status: "resolved", opportunity_id: opp.id, note: "Approved manually (unverified)." }).eq("id", id);
+      triggerFunction("embed-opportunities", {});
+      return json({ ok: true, opportunity_id: opp.id });
+    }
+
+    case "organisation": {
+      const p = body.patch ?? {};
+      const list = (v: unknown) => (Array.isArray(v) ? v : String(v ?? "").split(/[\s,]+/)).map((x) => String(x).trim()).filter(Boolean);
+      const row: Record<string, unknown> = {};
+      if (p.name !== undefined) row.name = String(p.name).trim().slice(0, 200);
+      if (p.aliases !== undefined) row.aliases = list(p.aliases);
+      if (p.official_domains !== undefined) row.official_domains = list(p.official_domains).map(domainOf).filter(Boolean);
+      if (p.apply_domains !== undefined) row.apply_domains = list(p.apply_domains).map(domainOf).filter(Boolean);
+      if (p.careers_urls !== undefined) row.careers_urls = list(p.careers_urls).filter((u) => /^https?:\/\//.test(u));
+      const { error } = body.id
+        ? await db.from("organisations").update(row).eq("id", Number(body.id))
+        : await db.from("organisations").insert({ ...row, created_by: "admin" });
+      if (error) throw error;
       return json({ ok: true });
     }
 

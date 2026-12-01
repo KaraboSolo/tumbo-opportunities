@@ -9,6 +9,10 @@ import { cleanHtml, cleanUrl, looksLikeBotCheck, looksLikeLoginWall, sha256 } fr
 import { closeBrowser, type Fetched, fetchPage, robotsWouldBlock } from "./fetcher.js";
 import { type Extracted, extractFromPdf, extractFromText, extractSetas, usage } from "./extract.js";
 import { onDomains, validate } from "./validate.js";
+import { isBursarySource } from "./bursary.js";
+import { discoverLeads, resolveLeads } from "./leads.js";
+
+let aggregators: string[] = [];
 
 const started = Date.now();
 const timeLeft = () => config.runTimeoutMs - (Date.now() - started) > 60_000;
@@ -41,6 +45,7 @@ async function crawlSource(runId: number, source: Source) {
     record({ source: source.slug, url, event, detail });
   };
   const pageBudget = Math.min(source.max_pages_per_run || 30, config.maxPagesPerRun);
+  const mode = isBursarySource(source.opp_types) ? "bursary" : "general";
   let pages = 0;
 
   async function get(url: string): Promise<Fetched | null> {
@@ -80,8 +85,8 @@ async function crawlSource(runId: number, source: Source) {
     totals.extractions++;
     try {
       const result = page.bytes
-        ? await extractFromPdf(source.name, page.url, page.bytes)
-        : await extractFromText(source.name, page.url, c.text, c.links);
+        ? await extractFromPdf(source.name, page.url, page.bytes, mode)
+        : await extractFromText(source.name, page.url, c.text, c.links, mode);
       await api.cachePut(page.url, hash, result, config.model);
       return { items: result.opportunities, text: c.text, hash, links: c.links };
     } catch (err) {
@@ -110,6 +115,12 @@ async function crawlSource(runId: number, source: Source) {
   }
 
   try {
+    // ---- Tier 4 discovery-only sources produce leads, never opportunities (handled by the lead pipeline).
+    if (source.discovery_only) {
+      await discoverLeads(runId, source, aggregators, log, pageBudget);
+      return finishSource(source, events, true);
+    }
+
     // ---- DPSA: find the newest circular PDF and hand it to the Government reader.
     if (source.kind === "pdf_circular") {
       if ((source.hints.skip_months ?? []).includes(new Date().getMonth() + 1)) {
@@ -139,7 +150,7 @@ async function crawlSource(runId: number, source: Source) {
       if (!page?.html) throw new Error("Could not load the directory page.");
       const c = cleanHtml(page.html, page.url);
       totals.extractions++;
-      const r = await extractSetas(page.url, c.text, c.links);
+      const r = await extractSetas(page.url, c.text, c.links, source.slug === "dhet-setalinks" ? "seta" : "general");
       const { added } = await api.suggestions(r.setas.filter((x) => x.website));
       log(page.url, "suggestions", { found: r.setas.length, added });
       return finishSource(source, events, true);
@@ -149,6 +160,8 @@ async function crawlSource(runId: number, source: Source) {
     const patterns = (source.hints.link_patterns ?? []).map((p) => new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     const detailQueue: string[] = [];
     const seen = new Set<string>();
+    // Listing items that pointed to a detail page, kept in case that page has nothing.
+    const fallbacks = new Map<string, { pageUrl: string; hash: string; text: string; items: Extracted[] }>();
 
     for (const start of source.start_urls) {
       const page = await get(start);
@@ -177,23 +190,35 @@ async function crawlSource(runId: number, source: Source) {
         if (!seen.has(u)) {
           seen.add(u);
           detailQueue.push(u);
+          fallbacks.set(u, { pageUrl: page.url, hash: ex.hash, text: ex.text, items: [] });
         }
+        fallbacks.get(u)?.items.push(i);
       }
     }
 
     for (const url of detailQueue) {
+      const fallback = fallbacks.get(url);
       const page = await get(url).catch((err) => {
         if (err instanceof SourceStop) throw err;
         log(url, "fetch_failed", { error: (err as Error).message.slice(0, 300) });
         return null;
       });
       if (!page) {
+        // Keep what the listing said when the detail page cannot be read.
+        if (fallback) await accept(fallback.pageUrl, fallback.hash, fallback.text, fallback.items);
         if (pages >= pageBudget) log(null, "page_cap_reached", { cap: pageBudget, remaining: detailQueue.length - pages });
         if (pages >= pageBudget || !timeLeft()) break;
         continue;
       }
       const ex = await extract(page);
-      await accept(page.url, ex.hash, ex.text, ex.items);
+      // A "detail" link can be a general page (e.g. "How to apply") with no programme on it:
+      // then the listing page's own extraction is the record.
+      if (ex.items.length === 0 && fallback) {
+        log(page.url, "detail_empty_used_listing", { listing: fallback.pageUrl, items: fallback.items.length });
+        await accept(fallback.pageUrl, fallback.hash, fallback.text, fallback.items);
+      } else {
+        await accept(page.url, ex.hash, ex.text, ex.items);
+      }
     }
 
     if (toSend.length > 0) {
@@ -232,7 +257,8 @@ async function main() {
   const { run_id } = await api.runStart(config.trigger);
   record({ event: "run_started", run_id, source: config.source ?? "all due", force: config.force, robots: config.respectRobots });
   try {
-    const { sources, paused } = await api.sources(config.source, config.force);
+    const { sources, paused, aggregators: agg } = await api.sources(config.source, config.force);
+    aggregators = agg ?? [];
     if (paused) {
       errors.push({ source: "run", error: "AI is paused in the admin portal; nothing crawled." });
       record({ event: "paused", message: "AI is paused in the admin portal. Nothing crawled." });
@@ -249,6 +275,22 @@ async function main() {
         await crawlSource(run_id, s);
       }
     }));
+
+    // Leads waiting for an official page (every scheduled run, or a run of one Tier 4 source).
+    const single = config.source ? sources.find((s) => s.slug === config.source) : null;
+    if (config.resolveLeads && timeLeft() && (!config.source || single?.discovery_only)) {
+      const events: LogEvent[] = [];
+      const log = (url: string | null, event: string, detail?: unknown) => {
+        events.push({ source_slug: "lead-resolved", url, event, detail });
+        record({ source: "lead-resolved", url, event, detail });
+      };
+      const counts = await resolveLeads(run_id, aggregators, log, config.leadResolveMax).catch((err) => {
+        errors.push({ source: "lead-resolved", error: (err as Error).message.slice(0, 500) });
+        return {};
+      });
+      log(null, "leads_resolved", counts);
+      await api.log(run_id, events);
+    }
   } catch (err) {
     errors.push({ source: "run", error: (err as Error).message });
   } finally {

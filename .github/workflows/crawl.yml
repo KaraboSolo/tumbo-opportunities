@@ -61,6 +61,11 @@ jobs:
           GEMINI_MODEL_PARSE: ${{ vars.GEMINI_MODEL_PARSE || 'gemini-3.5-flash-lite' }}
           MAX_PAGES_PER_RUN: ${{ vars.MAX_PAGES_PER_RUN || '60' }}
           CRAWL_DELAY_SECONDS: ${{ vars.CRAWL_DELAY_SECONDS || '4' }}
+          # Leads: Google Search grounding is billed per query beyond 5,000 free a month. The server
+          # (search_budget) keeps each day inside 4,500 a month spread over the month; this is the
+          # per-run ceiling on top of that (set the variable to 0 to turn search off).
+          LEAD_SEARCH_MAX_PER_RUN: ${{ vars.LEAD_SEARCH_MAX_PER_RUN || '150' }}
+          LEAD_RESOLVE_MAX_PER_RUN: ${{ vars.LEAD_RESOLVE_MAX_PER_RUN || '60' }}
           CRAWL_SOURCE: ${{ inputs.source }}
           CRAWL_FORCE: ${{ inputs.force }}
 

@@ -1,5 +1,5 @@
 // Settings from the environment (GitHub secrets and variables) and the command line.
-//   node dist/crawl.js [--source <slug>] [--force] [--trigger manual]
+//   node dist/crawl.js [--source <slug>] [--force] [--trigger manual] [--no-resolve]
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -24,10 +24,16 @@ export const config = {
   maxPagesPerRun: Number(process.env.MAX_PAGES_PER_RUN || 60),
   delaySeconds: Number(process.env.CRAWL_DELAY_SECONDS || 4),
   userAgent: process.env.CRAWLER_USER_AGENT || "OpportunityMatcherBot/0.1 (contact: info@tumbo.org.za)",
+  // Leads (Tier 4). Google Search grounding is billed per query: 0 turns it off.
+  leadSearchMax: Number(process.env.LEAD_SEARCH_MAX_PER_RUN || 0),
+  leadResolveMax: Number(process.env.LEAD_RESOLVE_MAX_PER_RUN || 25),
   runTimeoutMs: 60 * 60_000,
   pageTimeoutMs: 30_000,
   maxConcurrent: 2,
   source: arg("source") || process.env.CRAWL_SOURCE || undefined,
   force: arg("force") === "true" || process.env.CRAWL_FORCE === "true",
+  // Lead pages to read first (comma separated), e.g. for checking known cases.
+  leadUrls: (arg("lead-urls") || process.env.LEAD_URLS || "").split(",").map((s) => s.trim()).filter(Boolean),
+  resolveLeads: arg("no-resolve") !== "true",
   trigger: arg("trigger") || process.env.CRAWL_TRIGGER || "schedule",
 };

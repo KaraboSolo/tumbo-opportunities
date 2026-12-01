@@ -13,9 +13,52 @@
 //   suggestions    { items: [{ name, abbreviation, website }] }
 //   dpsa_circular  { pdf_url, label }                   hand a new circular to ingest-gov-circular
 //   usage          { rows: [{ model, input_tokens, output_tokens }] }  crawler Gemini usage
+//   lead_known     { source_slug, urls }                -> lead URLs already stored (Tier 4)
+//   leads_add      { source_slug, leads: [] }           store triaged leads, match existing -> status counts
+//   leads_due      { limit }                            leads waiting for an official page
+//   lead_resolve   { run_id, lead_id, page_url, items } official extraction for a lead -> status
+//   lead_attempt   { lead_id, note }                    no official page found this time
+//   search_budget  {}                                   Google searches still allowed today (free allowance)
+import { aggregatorList, leadAttempt, leadKnown, leadResolve, leadsAdd, leadsDue } from "./leads.ts";
 import { adminClient, env, HttpError, isAiPaused, json, serve, timingSafeEqual, triggerFunction } from "../_shared/http.ts";
 
 const TYPES = ["job", "learnership", "internship", "apprenticeship", "bursary", "scholarship"];
+const FUNDING_TYPES = ["bursary", "scholarship"];
+const COVERAGE = ["tuition", "living_allowance", "flights", "visa", "health_insurance", "accommodation", "books", "laptop", "research_costs"];
+const DEGREE_LEVELS = ["undergraduate", "postgraduate_diploma", "honours", "masters", "phd", "postdoc", "research_visit", "tvet", "other"];
+const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
+
+/** Bursary and scholarship fields (verified-funding task). Null for other types. */
+async function fundingFields(raw: Item, source: Item, pageUrl: string | null, officialDomains: string[]) {
+  if (!FUNDING_TYPES.includes(raw.type)) return {};
+  const host = (u: string | null) => {
+    try {
+      return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  };
+  const onOfficial = (h: string | null) => !!h && officialDomains.some((d) => h === d || h.endsWith(`.${d}`));
+  // Trust: 0.7 for an extracted official page, +0.1 when it sits on a known official domain.
+  const trust = 0.7 + (onOfficial(host(pageUrl)) || onOfficial(host(raw.apply_url ?? null)) ? 0.1 : 0);
+  return {
+    coverage: Array.isArray(raw.coverage) ? raw.coverage.filter((c: string) => COVERAGE.includes(c)) : [],
+    other_costs_text: clean(raw.other_costs_text, 1000),
+    is_international: bool(raw.is_international),
+    host_country: clean(raw.host_country, 80),
+    host_institution: clean(raw.host_institution, 200),
+    degree_level: DEGREE_LEVELS.includes(raw.degree_level) ? raw.degree_level : null,
+    field_of_study_text: clean(raw.field_of_study_text, 500),
+    requires_admission_offer: bool(raw.requires_admission_offer),
+    language_requirements: clean(raw.language_requirements, 500),
+    typical_window_text: clean(raw.typical_window_text, 300),
+    is_recurring: bool(raw.is_recurring),
+    official_url: pageUrl,
+    verification_status: source.tier === 2 ? "registry_verified" : "official_verified",
+    trust_score: Math.round(trust * 100) / 100,
+    last_verified_at: new Date().toISOString(),
+  };
+}
 const SOURCE_STATUSES = ["active", "paused", "blocked_login", "broken"];
 
 function requireCrawler(req: Request) {
@@ -72,8 +115,20 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
   const db = adminClient();
   const counts: Counts = { inserted: 0, updated: 0, unchanged: 0, flagged: 0, rejected: 0 };
   const logs: Item[] = [];
+  // Tier 4 sites are discovery only: they create leads, never opportunities.
+  if (source.discovery_only) throw new HttpError(400, `${source.slug} is discovery-only; send leads, not items.`);
+  const { data: orgs } = await db.from("organisations").select("official_domains");
+  const officialDomains = (orgs ?? []).flatMap((o) => o.official_domains ?? []).map((d: string) => d.toLowerCase());
+  // Bursaries and scholarships read from an official or registry page go straight to users when
+  // nothing is flagged and trust is at least 0.6 (app_settings.auto_approve_funding, on by default).
+  const { data: autoSetting } = await db.from("app_settings").select("value").eq("key", "auto_approve_funding").maybeSingle();
+  const autoFunding = autoSetting?.value !== false && source.tier <= 2;
+  const autoOk = (row: Item) =>
+    !!source.auto_approve || (autoFunding && FUNDING_TYPES.includes(row.type) && Number(row.trust_score ?? 0) >= 0.6);
 
   for (const raw of items) {
+    // One bad item never fails the batch: it is logged with the real error and skipped.
+    try {
     if (!raw?.title || !TYPES.includes(raw.type)) {
       counts.rejected++;
       logs.push({ url: raw?.page_url ?? null, event: "validation_rejected", detail: { reason: "missing title or type", title: raw?.title } });
@@ -87,7 +142,11 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
       source_name: source.name,
       source_key: sourceKey,
       title: clean(raw.title, 300),
-      organisation: clean(raw.organisation, 200) ?? source.organisation,
+      // Single-funder bursary sources use the registry name, so one funder never appears under
+      // several spellings (it feeds the duplicate check). Multi-funder lists keep the extracted name.
+      organisation: FUNDING_TYPES.includes(raw.type) && source.organisation
+        ? source.organisation
+        : clean(raw.organisation, 200) ?? source.organisation,
       description: clean(raw.description, 2000),
       requirements_text: clean(raw.requirements_text, 3000),
       location_display: clean(raw.location_display, 200),
@@ -107,27 +166,37 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
       intake_year: num(raw.intake_year),
       eligibility: raw.eligibility && typeof raw.eligibility === "object" ? raw.eligibility : {},
       how_to_apply: clean(raw.how_to_apply, 400),
-      apply_url: clean(raw.apply_url, 1000),
+      // No separate apply link: "View and apply" opens the official page instead.
+      apply_url: clean(raw.apply_url, 1000) ?? clean(raw.page_url, 1000),
       apply_email: clean(raw.apply_email, 200),
       source_url: clean(raw.page_url, 1000),
       mentions_fee: raw.mentions_fee === true,
       extraction_confidence: num(raw.confidence),
       extraction_notes: clean(raw.notes, 1000),
       page_hash: clean(raw.page_hash, 100),
+      ...(await fundingFields(raw, source, clean(raw.page_url, 1000), officialDomains)),
       last_seen_at: new Date().toISOString(),
       last_checked_at: new Date().toISOString(),
     };
-    row.content_hash = await sha256([row.organisation, row.title, row.intake_year ?? "", row.province ?? ""].map(norm).join("|"));
+    // Funding is matched across sources by organisation + title + intake year; other types also use province.
+    row.content_hash = await sha256(
+      (FUNDING_TYPES.includes(row.type)
+        ? [row.organisation, row.title, row.intake_year ?? ""]
+        : [row.organisation, row.title, row.intake_year ?? "", row.province ?? ""]).map(norm).join("|"),
+    );
     const flags: string[] = Array.isArray(raw.flags) ? raw.flags : [];
 
     const { data: existing } = await db
       .from("opportunities")
-      .select("id, type, title, organisation, closing_date, review_status, page_hash, content_hash, description, requirements_text")
+      .select("id, type, title, organisation, closing_date, review_status, page_hash, content_hash, description, requirements_text, trust_score")
       .eq("source_id", source.id)
       .eq("source_key", sourceKey)
       .maybeSingle();
 
     if (existing) {
+      // A trust score lowered by a conflict stays lowered until the lead pipeline rechecks it.
+      if (existing.trust_score != null && row.trust_score != null && Number(existing.trust_score) < Number(row.trust_score) &&
+        Number(existing.trust_score) < 0.6) row.trust_score = existing.trust_score;
       const changed = keyFieldsChanged(existing, row);
       if (existing.type !== row.type) changed.push("type_changed");
       const contentChanged = existing.description !== row.description || existing.requirements_text !== row.requirements_text ||
@@ -136,7 +205,7 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
       // Never downgrade an approved or rejected row on a re-crawl, unless key fields changed.
       if (changed.length > 0) review = "pending";
       else if (existing.review_status === "pending" || existing.review_status === "auto_approved") {
-        review = flags.length > 0 || !source.auto_approve ? "pending" : "auto_approved";
+        review = flags.length > 0 || !autoOk(row) ? "pending" : "auto_approved";
       }
       if (!contentChanged && existing.closing_date === row.closing_date && review === existing.review_status) {
         await db.from("opportunities").update({ last_seen_at: row.last_seen_at, last_checked_at: row.last_checked_at, page_hash: row.page_hash })
@@ -184,7 +253,7 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
     const twinOfficial = twin?.sources?.is_official ?? false;
     const thisWins = twin && source.is_official && !twinOfficial;
 
-    const review = flags.length > 0 || !source.auto_approve ? "pending" : "auto_approved";
+    const review = flags.length > 0 || !autoOk(row) ? "pending" : "auto_approved";
     const { data: inserted, error } = await db.from("opportunities").insert({
       ...row,
       review_status: review,
@@ -196,6 +265,14 @@ async function upsertItems(source: Item, runId: number | null, items: Item[]): P
     if (twin && thisWins) await db.from("opportunities").update({ duplicate_of: inserted.id }).eq("id", twin.id);
     counts.inserted++;
     if (review === "pending") counts.flagged++;
+    } catch (err) {
+      counts.rejected++;
+      logs.push({
+        url: raw?.page_url ?? null,
+        event: "ingest_failed",
+        detail: { title: raw?.title, error: (err as { message?: string })?.message ?? String(err) },
+      });
+    }
   }
 
   if (logs.length > 0) {
@@ -244,18 +321,19 @@ serve(async (req) => {
   switch (body.op) {
     case "sources": {
       if (await isAiPaused()) return json({ sources: [], paused: true });
-      let q = db.from("sources").select("*").eq("enabled", true).neq("kind", "api");
-      if (body.source) q = q.eq("slug", body.source);
+      // A forced run of one named source works even while it is disabled (testing before enabling).
+      let q = db.from("sources").select("*").neq("kind", "api");
+      q = body.source ? q.eq("slug", body.source) : q.eq("enabled", true);
       const { data, error } = await q.order("id");
       if (error) throw error;
       const now = Date.now();
       const due = (data ?? []).filter((s) => {
         if (body.source && body.force) return true;
-        if (s.status !== "active") return false;
+        if (!s.enabled || s.status !== "active") return false;
         if (!s.last_crawled_at) return true;
         return now - Date.parse(s.last_crawled_at) >= s.crawl_frequency_hours * 3600_000;
       });
-      return json({ sources: due });
+      return json({ sources: due, aggregators: await aggregatorList() });
     }
 
     case "run_start": {
@@ -357,6 +435,12 @@ serve(async (req) => {
     case "dpsa_circular":
       return json(await dpsaCircular(String(body.pdf_url), clean(body.label, 200)));
 
+    case "search_budget": {
+      const { data, error } = await db.rpc("search_budget");
+      if (error) throw error;
+      return json(Array.isArray(data) ? data[0] : data);
+    }
+
     case "usage": {
       // Gemini token counts from the crawler, for the admin AI usage page.
       const rows: Item[] = Array.isArray(body.rows) ? body.rows.slice(0, 500) : [];
@@ -370,6 +454,22 @@ serve(async (req) => {
       }
       return json({ ok: true });
     }
+
+    case "lead_known":
+      return json(await leadKnown(String(body.source_slug), Array.isArray(body.urls) ? body.urls.slice(0, 5000).map(String) : []));
+
+    case "leads_add":
+      return json(await leadsAdd(String(body.source_slug), Array.isArray(body.leads) ? body.leads : []));
+
+    case "leads_due":
+      return json(await leadsDue(Number(body.limit) || 25));
+
+    case "lead_resolve":
+      return json(await leadResolve(body.run_id ?? null, Number(body.lead_id), String(body.page_url),
+        Array.isArray(body.items) ? body.items.slice(0, 100) : [], upsertItems));
+
+    case "lead_attempt":
+      return json(await leadAttempt(Number(body.lead_id), clean(body.note, 1000)));
 
     default:
       throw new HttpError(400, "Unknown op.");

@@ -137,12 +137,44 @@ export interface OpportunityRow {
   funding_text: string | null;
   eligibility: Record<string, unknown> | null;
   enrichment: { seniority?: string; required_skills?: string[] } | null;
+  degree_level?: string | null;
+  field_of_study_text?: string | null;
+  host_country?: string | null;
+  coverage?: string[] | null;
+}
+
+/** Short eligibility summary for the embedding text. */
+function eligibilitySummary(e: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
+  if (e.study_level) parts.push(`study level ${list(e.study_level)}`);
+  if (e.fields_of_study) parts.push(`fields ${list(e.fields_of_study)}`);
+  if (e.min_education) parts.push(`minimum ${e.min_education}`);
+  if (e.degree_required) parts.push(`needs a ${e.degree_required} degree`);
+  if (e.nationalities_eligible) parts.push(`for ${list(e.nationalities_eligible)}`);
+  if (e.min_aggregate_percent) parts.push(`average ${e.min_aggregate_percent}%+`);
+  if (e.min_work_experience_years) parts.push(`${e.min_work_experience_years}+ years' experience`);
+  return parts.join("; ");
 }
 
 const human = (s: string | null) => (s ?? "").replace(/_/g, " ");
 
 export function opportunityEmbeddingText(o: OpportunityRow): string {
   const e = (o.eligibility ?? {}) as Record<string, unknown>;
+  // Bursaries and scholarships: the template from the verified-funding spec (8.2).
+  if (o.type === "bursary" || o.type === "scholarship") {
+    return [
+      `Type: ${o.type}.`,
+      `Title: ${o.title}.`,
+      `Organisation: ${o.organisation ?? ""}.`,
+      `Level: ${o.degree_level ?? ""}.`,
+      `Field: ${o.field_of_study_text ?? ""}.`,
+      `Host country: ${o.host_country ?? ""}.`,
+      `Covers: ${(o.coverage ?? []).join(", ").replace(/_/g, " ")}.`,
+      `Eligibility: ${eligibilitySummary(e)}.`,
+      `Summary: ${(o.description ?? "").slice(0, 1500)}`,
+    ].join(" ");
+  }
   const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : "");
   return [
     `Type: ${o.type}`,

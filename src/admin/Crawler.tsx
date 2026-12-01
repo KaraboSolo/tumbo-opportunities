@@ -3,8 +3,9 @@ import { adminAction, adminRpc, fmt, when } from "../lib/admin";
 import { Icon } from "../components/Icon";
 import { Alert, Spinner } from "../components/ui";
 import { AdminTitle, Panel, StatusPill, Switch, Table } from "./ui";
+import { Conflicts, Leads, Organisations } from "./Leads";
 
-type Tab = "sources" | "log" | "suggestions" | "fees";
+type Tab = "sources" | "log" | "leads" | "conflicts" | "orgs" | "suggestions" | "fees";
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
@@ -59,7 +60,7 @@ export function Crawler() {
         subtitle="Official sites crawled daily by GitHub Actions. robots.txt is logged, not enforced, until RESPECT_ROBOTS is true."
         action={
           <div className="segmented" role="tablist">
-            {([["sources", "Sources"], ["log", "Crawl log"], ["suggestions", "Suggestions"], ["fees", "Fee warnings"]] as [Tab, string][]).map(([t, l]) => (
+            {([["sources", "Sources"], ["log", "Crawl log"], ["leads", "Leads"], ["conflicts", "Conflicts"], ["orgs", "Organisations"], ["suggestions", "Suggestions"], ["fees", "Fee warnings"]] as [Tab, string][]).map(([t, l]) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{l}</button>
             ))}
           </div>
@@ -67,6 +68,9 @@ export function Crawler() {
       />
       {tab === "sources" && <Sources />}
       {tab === "log" && <CrawlLog />}
+      {tab === "leads" && <Leads />}
+      {tab === "conflicts" && <Conflicts />}
+      {tab === "orgs" && <Organisations />}
       {tab === "suggestions" && <Suggestions />}
       {tab === "fees" && <FeeWarnings />}
     </div>
@@ -107,6 +111,7 @@ function Sources() {
                 <h2 className="text-[17px] font-semibold text-ink">{s.name}</h2>
                 <StatusPill status={s.status === "active" ? "ready" : s.status === "broken" ? "failed" : s.status} />
                 <span className="font-mono text-xs text-ink-faint">{s.slug}</span>
+                {s.tier && <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-xs text-ink-soft">Tier {s.tier}{s.discovery_only ? " · leads only" : ""}</span>}
               </div>
               <p className="mt-0.5 text-sm text-ink-soft">
                 {s.kind.replace(/_/g, " ")} · {s.fetch_method} · every {s.crawl_frequency_hours}h · {s.opp_types.join(", ") || "no opportunities"}
@@ -133,6 +138,7 @@ function Sources() {
             </div>
           </dl>
 
+          {s.status_reason && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.status_reason}</p>}
           {s.last_error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{s.last_error}</p>}
           {s.hints?.notes && <p className="mt-2 text-xs text-ink-faint">{s.hints.notes}</p>}
           {Object.keys(last_run_events).length > 0 && (
@@ -288,6 +294,8 @@ interface Suggestion {
   name: string;
   abbreviation: string | null;
   website: string | null;
+  sample_url: string | null;
+  from_lead_id: number | null;
 }
 
 function Suggestions() {
@@ -310,15 +318,18 @@ function Suggestions() {
   if (error) return <Alert>{error}</Alert>;
   if (!rows) return <Spinner />;
   return (
-    <Panel title="SETAs from the DHET directory">
-      <p className="mb-3 text-sm text-ink-soft">Add one as a source to start crawling it. New sources start paused: check the start URL and add link hints, then mark them active.</p>
-      <Table head={["SETA", "Website", ""]} empty={rows.length === 0}>
+    <Panel title="Suggested sources and organisations">
+      <p className="mb-3 text-sm text-ink-soft">From directories: add one as a source (it starts paused; check the start URL and hints, then mark it active). From a lead: adding it records the organisation and its official domain, and the lead is checked again.</p>
+      <Table head={["Organisation", "Website", ""]} empty={rows.length === 0}>
         {rows.map((s) => (
           <tr key={s.id}>
             <td className="px-5 py-2.5"><span className="font-medium text-ink">{s.abbreviation ?? s.name}</span><span className="block text-xs text-ink-soft">{s.name}</span></td>
-            <td className="px-5 py-2.5">{s.website && <a href={s.website.startsWith("http") ? s.website : `https://${s.website}`} target="_blank" rel="noopener noreferrer" className="text-brand">{s.website}</a>}</td>
+            <td className="px-5 py-2.5">
+              {s.website && <a href={s.website.startsWith("http") ? s.website : `https://${s.website}`} target="_blank" rel="noopener noreferrer" className="text-brand">{s.website}</a>}
+              {s.sample_url && <a href={s.sample_url} target="_blank" rel="noopener noreferrer" className="block max-w-xs truncate text-xs text-ink-soft">Found at {s.sample_url}</a>}
+            </td>
             <td className="whitespace-nowrap px-5 py-2.5 text-right">
-              <button type="button" className="btn-primary py-1.5 text-sm" onClick={() => decide(s.id, "add")}>Add as source</button>
+              <button type="button" className="btn-primary py-1.5 text-sm" onClick={() => decide(s.id, "add")}>{s.from_lead_id ? "Add organisation" : "Add as source"}</button>
               <button type="button" className="btn-ghost ml-1 py-1.5 text-sm" onClick={() => decide(s.id, "dismiss")}>Dismiss</button>
             </td>
           </tr>

@@ -18,7 +18,7 @@ serve(async (req) => {
   while (Date.now() - started < TIME_BUDGET_MS - 20_000) {
     const { data: rows, error } = await db
       .from("opportunities")
-      .select("id, type, title, organisation, city, province, contract_time, contract_type, category_label, description, requirements_text, stipend_text, funding_text, eligibility, enrichment")
+      .select("id, type, title, organisation, city, province, contract_time, contract_type, category_label, description, requirements_text, stipend_text, funding_text, eligibility, enrichment, degree_level, field_of_study_text, host_country, coverage")
       .is("embedding", null)
       .neq("review_status", "rejected")
       .order("id")
