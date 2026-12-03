@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   "match-user": "Matching and reasons",
   "ingest-gov-circular": "Government circulars",
   crawler: "Crawler (extraction, leads, search)",
+  "apply-helper": "Application helper",
 };
 
 const MODEL_LABELS: Record<string, string> = {

@@ -232,6 +232,14 @@ function ResultRow({ r }: { r: Result }) {
           className="mt-1 h-4 w-4 shrink-0 text-ink-faint transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand"
         />
       </a>
+      {!closed && (r.type === "bursary" || r.type === "scholarship") && (
+        <div className="-mt-1.5 px-4 pb-3">
+          <Link to={`/apply/opp/${r.id}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand hover:underline">
+            <Icon name="sparkles" className="h-3.5 w-3.5" />
+            Help me apply
+          </Link>
+        </div>
+      )}
     </li>
   );
 }

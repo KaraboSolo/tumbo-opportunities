@@ -28,6 +28,7 @@ interface Row {
     funding_text: string | null;
     closing_date: string | null;
     withdrawn: boolean;
+    verification_status: string | null;
     apply_url: string | null;
     source_url: string | null;
     source_name: string | null;
@@ -53,7 +54,7 @@ serve(async (req) => {
   const { data: pending, error } = await db
     .from("matches")
     .select(
-      "id, user_id, score, reason, closed, opportunities(type, title, organisation, location_display, salary_min, salary_max, salary_is_predicted, stipend_text, funding_text, closing_date, withdrawn, apply_url, source_url, source_name)",
+      "id, user_id, score, reason, closed, opportunities(type, title, organisation, location_display, salary_min, salary_max, salary_is_predicted, stipend_text, funding_text, closing_date, withdrawn, verification_status, apply_url, source_url, source_name)",
     )
     .is("notified_at", null)
     .eq("source", "daily")
@@ -62,9 +63,11 @@ serve(async (req) => {
     .limit(5000);
   if (error) throw error;
 
-  // Anything that has closed or been withdrawn since it was matched is never sent.
+  // Anything that has closed or been withdrawn since it was matched is never sent, and neither is
+  // anything not yet confirmed on an official page (its verified record is matched and sent later).
   const rows = (pending ?? []) as unknown as Row[];
-  const stale = rows.filter((r) => r.closed || r.opportunities.withdrawn || (r.opportunities.closing_date && r.opportunities.closing_date < today));
+  const stale = rows.filter((r) => r.closed || r.opportunities.withdrawn || r.opportunities.verification_status === "unverified" ||
+    (r.opportunities.closing_date && r.opportunities.closing_date < today));
   if (stale.length > 0) {
     await db.from("matches").update({ notified_at: new Date().toISOString() }).in("id", stale.map((r) => r.id));
   }

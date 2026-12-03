@@ -16,6 +16,7 @@ import { Explore } from "./pages/Explore";
 import { Government } from "./pages/Government";
 import { GovernmentVacancy } from "./pages/GovernmentVacancy";
 import { Settings } from "./pages/Settings";
+import { Apply } from "./pages/Apply";
 import { Privacy } from "./pages/Privacy";
 import { Paused } from "./pages/Paused";
 import { AdminLayout } from "./admin/AdminLayout";
@@ -56,6 +57,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/explore" element={<RequireAuth><Explore /></RequireAuth>} />
             <Route path="/government" element={<RequireAuth><Government /></RequireAuth>} />
             <Route path="/government/:id" element={<RequireAuth><GovernmentVacancy /></RequireAuth>} />
+            <Route path="/apply/:kind/:id" element={<RequireAuth><Apply /></RequireAuth>} />
             <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

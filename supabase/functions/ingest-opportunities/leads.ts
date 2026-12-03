@@ -39,10 +39,13 @@ export async function aggregatorList() {
   return aggregators();
 }
 
-async function fundingRows(): Promise<Opp[]> {
-  const { data, error } = await adminClient().from("opportunities").select(FUNDING_COLUMNS)
+/** Published funding records. verifiedOnly leaves out the ones published from admin lists before an official page was read. */
+async function fundingRows(verifiedOnly = false): Promise<Opp[]> {
+  let q = adminClient().from("opportunities").select(FUNDING_COLUMNS)
     .in("type", ["bursary", "scholarship"]).is("duplicate_of", null).eq("withdrawn", false)
-    .neq("review_status", "rejected").limit(10000);
+    .neq("review_status", "rejected");
+  if (verifiedOnly) q = q.or("verification_status.is.null,verification_status.neq.unverified");
+  const { data, error } = await q.limit(10000);
   if (error) throw error;
   return (data ?? []) as Opp[];
 }
@@ -152,6 +155,12 @@ export async function leadsAdd(slug: string, incoming: Item[]) {
   const { data: sameSource } = await db.from("leads").select("id, title, organisation_guess, claimed").eq("source_id", source.id).limit(10000);
   const keyOf = (l: Item) => [norm(l.organisation_guess), norm(l.title), l.claimed?.intake_year ?? ""].join("|");
   const seen = new Map((sameSource ?? []).map((l) => [keyOf(l), l.id]));
+  // Near-duplicates (other wording, other lead sites) are found in code: same funder, similar title.
+  const { data: otherLeads } = await db.from("leads").select("id, title, organisation_guess, claimed, source_id")
+    .not("status", "in", "(rejected,duplicate,suspected_scam)").limit(20000);
+  const leadRows: (Candidate & { id: number })[] = (otherLeads ?? []).map((l) => ({
+    id: l.id, title: l.title ?? "", organisation: l.organisation_guess, intake_year: l.claimed?.intake_year ?? null,
+  }));
 
   for (const raw of incoming.slice(0, 200)) {
     const lead: Item = {
@@ -169,6 +178,7 @@ export async function leadsAdd(slug: string, incoming: Item[]) {
     };
     if (!lead.lead_url || !lead.title) continue;
     let match: Item | null = null;
+    let dupOf: { id: number } | null = null;
     if (lead.type_guess === "other") {
       lead.status = "rejected";
       lead.note = "Not study funding.";
@@ -181,6 +191,12 @@ export async function leadsAdd(slug: string, incoming: Item[]) {
     } else if (seen.has(keyOf(lead))) {
       lead.status = "duplicate";
       lead.note = `Same as lead ${seen.get(keyOf(lead))}.`;
+    } else if ((match = bestMatch({ title: lead.title, organisation: lead.organisation_guess, intake_year: lead.claimed.intake_year }, rows, all))) {
+      lead.status = "matched_existing";
+      lead.opportunity_id = match.id;
+    } else if ((dupOf = bestMatch({ title: lead.title, organisation: lead.organisation_guess, intake_year: lead.claimed.intake_year }, leadRows, all))) {
+      lead.status = "duplicate";
+      lead.note = `Same as lead ${dupOf.id}.`;
     } else {
       match = bestMatch(
         { title: lead.title, organisation: lead.organisation_guess, intake_year: lead.claimed.intake_year, closing_date: lead.claimed.closing_date_iso },
@@ -195,6 +211,7 @@ export async function leadsAdd(slug: string, incoming: Item[]) {
     if (error) throw error;
     if (!saved) continue;
     seen.set(keyOf(lead), saved.id);
+    leadRows.push({ id: saved.id, title: lead.title, organisation: lead.organisation_guess, intake_year: lead.claimed.intake_year ?? null });
     if (match) await thirdPartyEvidence(match, lead);
     statuses[lead.status] = (statuses[lead.status] ?? 0) + 1;
   }
@@ -249,7 +266,7 @@ export async function leadResolve(runId: number | null, leadId: number, pageUrl:
   if (org) item.organisation = org.name;
 
   // The official record may already exist (crawled from the funder or a registry).
-  const existing = bestMatch({ title: item.title, organisation: item.organisation, intake_year: item.intake_year, closing_date: item.closing_date }, await fundingRows(), all);
+  const existing = bestMatch({ title: item.title, organisation: item.organisation, intake_year: item.intake_year, closing_date: item.closing_date }, await fundingRows(true), all);
   let oppId: number;
   let status: string;
   if (existing) {
@@ -271,6 +288,10 @@ export async function leadResolve(runId: number | null, leadId: number, pageUrl:
       observed_fields: { closing_date: item.closing_date ?? null, intake_year: item.intake_year ?? null, host_country: item.host_country ?? null },
       matches_official: true,
     });
+  }
+  // A record published from an admin list for this lead is replaced by the verified one.
+  if (lead.opportunity_id && lead.opportunity_id !== oppId) {
+    await db.from("opportunities").update({ duplicate_of: oppId }).eq("id", lead.opportunity_id).eq("verification_status", "unverified");
   }
   const { data: opp } = await db.from("opportunities").select(FUNDING_COLUMNS).eq("id", oppId).single();
   await db.from("leads").update({

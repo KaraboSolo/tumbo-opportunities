@@ -18,6 +18,15 @@ export function Privacy() {
         </p>
       </section>
       <section>
+        <h2 className="font-semibold text-ink">Application helper</h2>
+        <p>
+          When you ask for help with a bursary or scholarship application, Gemini reads your profile, any answers you
+          give, and the funder&apos;s public web page, then drafts your writing. Your name, email and phone number are
+          added by us afterwards and are not sent to it. Your drafts are saved to your account until you delete them.
+          PDF forms are filled in on your own device: we never store a filled form.
+        </p>
+      </section>
+      <section>
         <h2 className="font-semibold text-ink">Who sees it</h2>
         <p>
           Nobody else. We don't share your CV with employers. When you open a job, you go to the listing on Adzuna and

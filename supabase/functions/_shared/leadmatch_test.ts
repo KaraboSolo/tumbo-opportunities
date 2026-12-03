@@ -55,6 +55,13 @@ Deno.test("Commonwealth: Master's and Shared Scholarships stay separate", () => 
   assert(titleSimilarity(masters.title, shared.title, masters.organisation, shared.organisation) < 0.5);
 });
 
+Deno.test("a generic title never confirms a named programme", () => {
+  const generic = { title: "Scholarship for Students", organisation: "DAAD" };
+  assertEquals(bestMatch({ title: "Helmut-Schmidt Programme", organisation: "DAAD" }, [generic], []), null);
+  // Two generic titles from one funder are still the same thing.
+  assert(bestMatch({ title: "Sasol Bursary 2027", organisation: "Sasol" }, [{ title: "Sasol Bursary Programme", organisation: "Sasol Limited" }], []));
+});
+
 Deno.test("organisations: aliases, acronyms and contained names", () => {
   assertEquals(findOrg("DBE", orgs)?.id, 1);
   assertEquals(findOrg("The Mandela Rhodes Foundation", orgs)?.id, 3);
@@ -62,6 +69,14 @@ Deno.test("organisations: aliases, acronyms and contained names", () => {
   assert(sameOrg("Sasol", "Sasol Limited", orgs));
   assert(!sameOrg("Sasol", "Eskom", orgs));
   assert(!sameOrg("DAAD", "KAAD", orgs));
+  // A shared generic word, or an extra distinctive word, is a different organisation.
+  assert(!sameOrg("Citrus Academy", "African Academy", []));
+  assert(!sameOrg("P.E.O. International", "Rotary International", []));
+  assert(!sameOrg("Mandela Rhodes Foundation", "Rhodes Trust", []));
+  assert(!sameOrg("Cambridge Trust", "Gates Cambridge Trust", []));
+  assert(!sameOrg("Old Mutual Imfundo Trust", "Old Mutual", []));
+  assert(sameOrg("Mandela Rhodes Foundation", "The Mandela Rhodes Foundation Trust", []));
+  assert(sameOrg("Allan Gray Orbis Foundation", "Allan Gray Orbis", []));
 });
 
 Deno.test("trust score", () => {

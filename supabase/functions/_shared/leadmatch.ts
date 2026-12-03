@@ -17,6 +17,16 @@ export const norm = (s: unknown) =>
     .replace(/[^a-z0-9]+/g, " ").trim();
 
 const ORG_STOP = new Set(["the", "of", "and", "for", "in", "sa", "south", "africa", "african", "limited", "ltd", "pty", "group", "trust", "foundation", "company", "inc", "plc", "soc"]);
+// Words that many different organisations share, so they never identify one on their own.
+const GENERIC_ORG = new Set([
+  "academy", "university", "institute", "institution", "council", "department", "association", "society", "government",
+  "provincial", "province", "municipality", "municipal", "local", "district", "metropolitan", "metro", "city", "national",
+  "international", "education", "educational", "development", "research", "bank", "services", "service", "holdings",
+  "mining", "school", "college", "centre", "center", "agency", "authority", "commission", "board", "fund", "bursary",
+  "bursaries", "scholarship", "scholarships", "programme", "program", "network", "initiative", "consortium", "global",
+  "world", "chamber", "business", "corporation", "resources", "energy", "health", "public", "office", "ministry", "uk",
+  "usa", "us", "nfp", "npc", "npo", "org", "uct", "group",
+]);
 const TITLE_STOP = new Set([
   "the", "of", "and", "for", "in", "to", "a", "an", "at", "on", "with", "&", "programme", "program", "programmes", "bursary", "bursaries",
   "scholarship", "scholarships", "scheme", "schemes", "fund", "funding", "award", "awards", "fellowship", "fellowships", "grant", "grants",
@@ -50,7 +60,11 @@ export function sameOrg(a: string | null | undefined, b: string | null | undefin
   const ta = tokens(a, ORG_STOP), tb = tokens(b, ORG_STOP);
   if (ta.length === 0 || tb.length === 0) return false;
   const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
-  if (short.every((t) => long.includes(t))) return true;
+  // One name inside the other ("Sasol" in "Sasol Limited") only when the shorter one has a distinctive
+  // word and the longer one adds nothing distinctive: "African Academy" is not "Citrus Academy", and
+  // "Rhodes Trust" is not "Mandela Rhodes Foundation".
+  if (short.every((t) => long.includes(t)) && short.some((t) => !GENERIC_ORG.has(t)) &&
+    long.filter((t) => !short.includes(t)).every((t) => GENERIC_ORG.has(t))) return true;
   // "SAWS" beside "South African Weather Service"
   const one = (x: string[]) => x.length === 1 ? x[0] : null;
   const ac = one(norm(a).split(" ")) ?? one(norm(b).split(" "));
@@ -63,7 +77,8 @@ export function titleSimilarity(a: string, b: string, orgA?: string | null, orgB
   const ta = new Set(tokens(a, TITLE_STOP).filter((t) => !orgWords.has(t)));
   const tb = new Set(tokens(b, TITLE_STOP).filter((t) => !orgWords.has(t)));
   if (ta.size === 0 && tb.size === 0) return 1; // "Sasol Bursary" beside "Sasol Bursary Programme 2027"
-  if (ta.size === 0 || tb.size === 0) return 0.5;
+  // One title is only generic words ("Scholarship for Students"): it cannot confirm a named programme.
+  if (ta.size === 0 || tb.size === 0) return 0.4;
   const both = [...ta].filter((t) => tb.has(t)).length;
   return both / (ta.size + tb.size - both);
 }

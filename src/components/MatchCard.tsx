@@ -1,4 +1,5 @@
 import { type Match, moneyLine, RECURRING_TYPES } from "../lib/types";
+import { Link } from "react-router-dom";
 import { Icon } from "./Icon";
 import { NeverPay, StatusBadge, TypeBadge } from "./OppBadges";
 import { ago } from "./ui";
@@ -91,6 +92,13 @@ export function MatchCard({ match, onOpen, showNew, index = 0 }: Props) {
           )}
           {!match.source_name && match.posted_at && <p>Posted {ago(match.posted_at)?.toLowerCase()}</p>}
         </div>
+        <div className="flex flex-wrap gap-2">
+        {!closed && (match.type === "bursary" || match.type === "scholarship") && (
+          <Link to={`/apply/match/${match.id}`} className="btn-secondary">
+            <Icon name="sparkles" className="h-4 w-4" />
+            Help me apply
+          </Link>
+        )}
         {applyHref && (
           <a
             href={applyHref}
@@ -103,6 +111,7 @@ export function MatchCard({ match, onOpen, showNew, index = 0 }: Props) {
             <Icon name="arrowUpRight" className="h-4 w-4" />
           </a>
         )}
+        </div>
       </div>
       <div className="mt-3 border-t border-hairline pt-3">
         <NeverPay />
