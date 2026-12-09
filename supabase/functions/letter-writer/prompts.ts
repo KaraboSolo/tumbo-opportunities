@@ -21,8 +21,10 @@ const TRUTH = `Truth rules (these matter more than style):
   employers, roles, dates, projects, numbers, family circumstances or income.
 - Don't say what a course, job or school taught them, or what they did there, unless <candidate> or <notes>
   says it. Saying they took a subject is fine; describing skills it gave them is inventing.
-- Never claim financial need, household income, family circumstances, disability, or applications to other
-  funders unless <notes> or <answers> says so. When the opportunity requires one of these, use a placeholder.
+- Never claim financial need, household income, family circumstances or applications to other funders unless
+  <notes> or <answers> says so. When the opportunity requires one of these, use a placeholder.
+- Never mention race, disability, health, religion or ID numbers, even if the listing asks for them. Those
+  go on the application form, not in a letter.
 - If the candidate clearly lacks a core requirement (years of experience, a degree), don't hide it with
   placeholders. Be honest and brief about where they are, and lead with what they do have.
 - When a strong letter needs a fact you don't have, write a short placeholder in square brackets, such as
@@ -40,7 +42,8 @@ Shape:
 - recipient: the lines of the address block, from the opportunity. Usually the committee or hiring team, then the organisation. ${kind === "cover" ? "\"The Hiring Manager\" when no person is named." : "\"The Selection Committee\" or \"The Bursary Committee\" when no person is named."} No street address unless the opportunity gives one.
 - subject: "Application for" and the exact programme or job title, plus a reference number if the opportunity gives one.
 - greeting: "Dear" and the person or committee, no comma needed.
-- paragraphs: ${kind === "cover" ? "four" : "four or five"} paragraphs, 280 to 380 words in total.
+- paragraphs: three to ${kind === "cover" ? "four" : "five"} paragraphs, at most 380 words. Length follows the facts: when
+  <candidate> and <notes> have little to say, write a short letter (200 words is fine). Never pad.
   1. Who the candidate is right now and what they are applying for, in two or three sentences.
   2 and 3. The most relevant evidence: what they studied or did, and what it shows.
   ${kind === "cover" ? "4. Why this role, availability, and a plain request for an interview." : "4. What they want to study or do next and why this programme fits that, including the work-back or obligations when the opportunity has one.\n  5. (optional) A short close asking to be considered."}

@@ -1,6 +1,6 @@
 // Letter writer: motivation letters (bursaries, programmes) and cover letters (jobs).
 //   get   {opportunity_id | match_id}                 -> the opportunity, the saved letter, feature switches (no AI)
-//   write {opportunity_id | match_id, notes?, instruction?} -> writes (or rewrites) the letter (AI), then checks it
+//   write {opportunity_id | match_id, notes?, instruction?} -> writes (or rewrites) the letter (AI)
 //   check {letter_id}                                  -> fact-checks the current words against the profile (AI)
 // The user edits the words directly in the letters table; this function only writes and checks.
 import { adminClient, HttpError, json, rateLimit, requireUser, serve } from "../_shared/http.ts";
@@ -128,8 +128,8 @@ serve(async (req) => {
       await db.from("slip_items").update({ stage: "preparing", stage_updated_at: new Date().toISOString() })
         .eq("user_id", userId).eq("opportunity_id", o.id).eq("stage", "saved");
 
-      const letter = f.checker ? await runCheck(userId, saved).catch(() => saved) : saved;
-      return json({ letter });
+      // The page asks for the fact check next, so the letter shows without waiting for it.
+      return json({ letter: saved });
     }
 
     case "check": {

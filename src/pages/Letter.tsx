@@ -117,20 +117,24 @@ export function Letter() {
       const r = await callFunction<{ letter: LetterRow }>("letter-writer", { op: "write", ...target, notes, instruction });
       setLetter(r.letter);
       setCustom("");
+      setBusy(null);
+      if (data?.features.checker) await check(r.letter);
+      return;
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(null);
   }
 
-  async function check() {
-    if (!letter) return;
+  async function check(fresh?: LetterRow) {
+    const l = fresh ?? letter;
+    if (!l) return;
     setBusy("check");
     setError(null);
     try {
       window.clearTimeout(timer.current);
-      await persist(letter);
-      const r = await callFunction<{ letter: LetterRow }>("letter-writer", { op: "check", letter_id: letter.id });
+      if (!fresh) await persist(l);
+      const r = await callFunction<{ letter: LetterRow }>("letter-writer", { op: "check", letter_id: l.id });
       setLetter((cur) => (cur ? { ...cur, fact_check: r.letter.fact_check } : r.letter));
     } catch (e) {
       setError((e as Error).message);
@@ -281,7 +285,7 @@ export function Letter() {
             )}
 
             {features.checker && (
-              <FactCheck fc={fc} fresh={fcFresh} busy={busy === "check"} onCheck={check} onJump={jumpTo} />
+              <FactCheck fc={fc} fresh={fcFresh} busy={busy === "check"} onCheck={() => check()} onJump={jumpTo} />
             )}
 
             {features.writer && (
@@ -387,7 +391,7 @@ function Writing({ again }: { again: boolean }) {
       <MehloFace mood="thinking" className="h-28 w-28" />
       <p className="mt-5 text-[19px] font-bold text-ink">{again ? "Rewriting your letter" : "Writing your letter"}</p>
       <p className="mt-1 text-ink-soft">{lines[n]}...</p>
-      <p className="mt-4 text-sm text-ink-faint">This takes about 20 seconds.</p>
+      <p className="mt-4 text-sm text-ink-faint">This takes about half a minute.</p>
     </div>
   );
 }

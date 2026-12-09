@@ -37,6 +37,7 @@ export function Interview() {
   const [lines, setLines] = useState<Line[]>([]);
   const [muted, setMuted] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [noMic, setNoMic] = useState(false);
   const [typed, setTyped] = useState("");
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
@@ -141,13 +142,20 @@ export function Interview() {
           },
         },
       });
-      mic.current = await startMic(
-        (b64) => session.current?.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } }),
-        (l) => {
-          setLevel(l);
-          if (l > 0.12) heard.current = Date.now();
-        },
-      );
+      try {
+        mic.current = await startMic(
+          (b64) => session.current?.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } }),
+          (l) => {
+            setLevel(l);
+            if (l > 0.12) heard.current = Date.now();
+          },
+        );
+        setNoMic(false);
+      } catch {
+        // No microphone (blocked or missing): carry on with typed answers. Mehlo still speaks.
+        setNoMic(true);
+        setTyping(true);
+      }
       session.current.sendClientContent({ turns: [{ role: "user", parts: [{ text: "Hi, I'm ready to start." }] }], turnComplete: true });
       setPhase("live");
     } catch (e) {
@@ -207,7 +215,8 @@ export function Interview() {
   const interviewerLine = [...lines].reverse().find((l) => l.who === "interviewer");
   const lastLine = lines[lines.length - 1];
   const yourLine = lastLine?.who === "you" ? lastLine : null;
-  const status = mood === "speaking" ? "Mehlo is talking" : mood === "thinking" ? "Mehlo is thinking" : muted ? "You're muted" : "Your turn. Take your time.";
+  const status = mood === "speaking" ? "Mehlo is talking" : mood === "thinking" ? "Mehlo is thinking"
+    : noMic ? "Your turn. Type your answer below." : muted ? "You're muted" : "Your turn. Take your time.";
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -265,7 +274,7 @@ export function Interview() {
             <MehloFace mood={mood} className="h-44 w-44 sm:h-56 sm:w-56" />
             <p className="mt-3 text-[15px] font-semibold text-white/80" aria-live="polite">{status}</p>
             {/* Their voice level, so they know they're heard. */}
-            <div className="mt-2 flex h-5 items-end gap-1" aria-hidden="true">
+            <div className={`mt-2 h-5 items-end gap-1 ${noMic ? "hidden" : "flex"}`} aria-hidden="true">
               {[0.5, 0.8, 1, 0.8, 0.5].map((k, i) => (
                 <span key={i} className="w-1.5 rounded-full bg-go transition-[height] duration-75" style={{ height: `${4 + Math.min(1, level * k * 1.6) * 16}px` }} />
               ))}
@@ -277,6 +286,11 @@ export function Interview() {
             {yourLine && <p className="mt-3 text-[15px] text-white/60">{yourLine.text}</p>}
           </div>
 
+          {noMic && (
+            <p className="mx-auto mt-3 max-w-2xl rounded-2xl bg-white/10 px-4 py-2.5 text-center text-[14px] text-white/80">
+              We can't use your microphone, so type your answers. To talk instead, allow the microphone in your browser's site settings and start again.
+            </p>
+          )}
           {typing && (
             <form className="mx-auto mt-4 flex max-w-2xl gap-2" onSubmit={(e) => { e.preventDefault(); sendTyped(); }}>
               <input className="input border-white/20 bg-white/10 text-white placeholder:text-white/50 focus:border-white" autoFocus
@@ -286,13 +300,13 @@ export function Interview() {
           )}
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button type="button" onClick={toggleMute} aria-pressed={muted}
+            {!noMic && <button type="button" onClick={toggleMute} aria-pressed={muted}
               className={`btn ${muted ? "bg-sun text-ink" : "bg-white/10 text-white hover:bg-white/20"}`}>
               <Icon name={muted ? "micOff" : "mic"} className="h-4 w-4" />{muted ? "Unmute" : "Mute"}
-            </button>
-            <button type="button" onClick={() => setTyping((t) => !t)} className="btn bg-white/10 text-white hover:bg-white/20">
+            </button>}
+            {!noMic && <button type="button" onClick={() => setTyping((t) => !t)} className="btn bg-white/10 text-white hover:bg-white/20">
               <Icon name="chat" className="h-4 w-4" />{typing ? "Hide typing" : "Type instead"}
-            </button>
+            </button>}
             <button type="button" onClick={end} className="btn bg-flare text-white hover:bg-[#d96a10]">End interview</button>
           </div>
         </section>
