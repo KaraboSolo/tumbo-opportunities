@@ -16,7 +16,10 @@ import { Explore } from "./pages/Explore";
 import { Government } from "./pages/Government";
 import { GovernmentVacancy } from "./pages/GovernmentVacancy";
 import { Settings } from "./pages/Settings";
+import { Slip } from "./pages/Slip";
 import { Apply } from "./pages/Apply";
+import { Letter } from "./pages/Letter";
+import { Interview } from "./pages/Interview";
 import { Privacy } from "./pages/Privacy";
 import { Paused } from "./pages/Paused";
 import { AdminLayout } from "./admin/AdminLayout";
@@ -58,6 +61,9 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/government" element={<RequireAuth><Government /></RequireAuth>} />
             <Route path="/government/:id" element={<RequireAuth><GovernmentVacancy /></RequireAuth>} />
             <Route path="/apply/:kind/:id" element={<RequireAuth><Apply /></RequireAuth>} />
+            <Route path="/letter/:kind/:id" element={<RequireAuth><Letter /></RequireAuth>} />
+            <Route path="/interview/:kind/:id" element={<RequireAuth><Interview /></RequireAuth>} />
+            <Route path="/slip" element={<RequireAuth><Slip /></RequireAuth>} />
             <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

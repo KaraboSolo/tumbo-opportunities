@@ -138,8 +138,7 @@ function GovernmentSearch() {
   return (
     <div>
       <div className="mb-6 animate-rise">
-        <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Government</p>
-        <h1 className="text-[28px] font-bold tracking-tight text-ink">Government vacancies</h1>
+<h1 className="large-title">Government vacancies</h1>
         <p className="mt-1 text-[15px] text-ink-soft">
           Every post in the Public Service Vacancy Circular
           {circular && <> {circular.circular_number} of {circular.year}, issued {formatDate(circular.issued_on, true)}</>}.
@@ -289,9 +288,9 @@ function VacancyRow({ v }: { v: GovVacancySummary }) {
         className="group flex items-start gap-3 px-4 py-3.5 transition hover:bg-black/[0.02] active:bg-black/[0.04]">
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] font-semibold leading-snug text-ink">{v.title}</h2>
-          <p className="truncate text-sm text-ink-soft">{[v.department, where].filter(Boolean).join(" · ")}</p>
+          <p className="truncate text-sm text-ink-soft">{[v.department, where].filter(Boolean).join(", ")}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-faint">
-            {salary && <span>{salary}{v.salary_level ? ` · Level ${v.salary_level}` : ""}</span>}
+            {salary && <span>{salary}{v.salary_level ? `, Level ${v.salary_level}` : ""}</span>}
             {v.num_posts > 1 && (
               <span className="inline-flex items-center gap-1"><Icon name="users" className="h-3.5 w-3.5" />{v.num_posts} posts</span>
             )}

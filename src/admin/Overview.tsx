@@ -4,6 +4,7 @@ import { adminRpc, fmt, when } from "../lib/admin";
 import { Alert, Spinner } from "../components/ui";
 import { AdminTitle, DailyBars, StatTile } from "./ui";
 import { AiPauseCard } from "./AiPause";
+import { FeatureSwitches } from "./Features";
 
 interface OverviewData {
   users: { total: number; matched: number; onboarding: number; errors: number; new_7d: number; email_confirmed: number; paused: number };
@@ -15,6 +16,12 @@ interface OverviewData {
   emails: { sent_7d: number; failed_7d: number };
   llm: { calls_7d: number; input_tokens_7d: number; output_tokens_7d: number };
   government: { enabled: boolean; open_posts: number };
+}
+
+interface StorageReport {
+  database_mb: number;
+  limit_mb: number;
+  tables: { name: string; mb: number }[];
 }
 
 interface Daily {
@@ -30,6 +37,7 @@ export function Overview() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [daily, setDaily] = useState<Daily[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [storage, setStorage] = useState<StorageReport | null>(null);
 
   useEffect(() => {
     Promise.all([adminRpc<OverviewData>("admin_overview"), adminRpc<Daily[]>("admin_daily", { p_days: 14 })])
@@ -38,6 +46,8 @@ export function Overview() {
         setDaily(d);
       })
       .catch((e) => setError(e.message));
+    // Not fatal: older databases don't have the size report yet.
+    adminRpc<StorageReport>("admin_storage_report").then(setStorage).catch(() => setStorage(null));
   }, []);
 
   if (error) return <Alert>{error}</Alert>;
@@ -49,6 +59,8 @@ export function Overview() {
     <div className="animate-rise space-y-8">
       <AdminTitle title="Overview" subtitle={`Last Adzuna sync ${when(jobs.last_sync)} · last crawl ${when(jobs.last_crawl)}`} />
       <AiPauseCard />
+      <FeatureSwitches />
+      {storage && <StorageCard s={storage} />}
 
       <section>
         <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">People</h2>
@@ -112,5 +124,36 @@ export function Overview() {
         </Link>
       </section>
     </div>
+  );
+}
+
+/** Database size against the free plan's limit. A nightly cleanup keeps it from growing. */
+function StorageCard({ s }: { s: StorageReport }) {
+  const pct = Math.min(100, Math.round((s.database_mb / s.limit_mb) * 100));
+  const tone = pct >= 80 ? "bg-red-500" : pct >= 60 ? "bg-flare" : "bg-go";
+  return (
+    <section className="rounded-2xl bg-white p-5 shadow-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[17px] font-bold text-ink">Database size</h2>
+        <p className="text-sm text-ink-soft">
+          <b className="text-ink tabular-nums">{fmt(s.database_mb)} MB</b> of {fmt(s.limit_mb)} MB
+        </p>
+      </div>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Database space used">
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      <p className={`mt-2 text-sm ${pct >= 80 ? "font-semibold text-red-700" : "text-ink-faint"}`}>
+        {pct >= 80
+          ? "Nearly full. At the limit the database becomes read-only, so sign-ups and saving stop working."
+          : "Old listings, logs and finished work are cleared every night."}
+      </p>
+      {s.tables.length > 0 && (
+        <ul className="mt-3 grid gap-x-6 gap-y-1 text-sm text-ink-soft sm:grid-cols-2">
+          {s.tables.map((t) => (
+            <li key={t.name} className="flex justify-between gap-3"><span className="truncate">{t.name}</span><span className="tabular-nums">{t.mb} MB</span></li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

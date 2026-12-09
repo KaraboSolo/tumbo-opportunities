@@ -424,8 +424,8 @@ function ReviewStep({
               <li key={`${ed.qualification}-${i}`} className="flex items-start justify-between gap-2 rounded-lg bg-black/[0.03] px-3 py-2 text-sm">
                 <span>
                   {ed.qualification}
-                  {ed.institution && <span className="text-ink-faint"> · {ed.institution}</span>}
-                  {ed.year_completed && <span className="text-ink-faint"> · {ed.year_completed}</span>}
+                  {ed.institution && <span className="text-ink-faint">, {ed.institution}</span>}
+                  {ed.year_completed && <span className="text-ink-faint">, {ed.year_completed}</span>}
                 </span>
                 <button type="button" className="text-ink-faint hover:text-ink-soft" aria-label={`Remove ${ed.qualification}`}
                   onClick={() => set("education", profile.education.filter((_, j) => j !== i))}>

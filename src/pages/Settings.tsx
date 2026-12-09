@@ -100,7 +100,7 @@ export function Settings() {
 
       <form onSubmit={save} className="space-y-8">
         <section>
-        <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Contact details</h2>
+        <h2 className="display mb-3 px-1 text-[28px]">Contact details</h2>
         <div className="card space-y-4">
         <div>
           <label htmlFor="name" className="label">Full name</label>
@@ -132,7 +132,7 @@ export function Settings() {
         </section>
 
         <section>
-          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Notifications</h2>
+          <h2 className="display mb-3 px-1 text-[28px]">Notifications</h2>
           <div className="panel divide-y divide-hairline">
             <Toggle label="Email me new matches" checked={notifyEmail} onChange={setNotifyEmail} />
             <Toggle label="WhatsApp me new matches" hint="Coming soon" checked={notifyWhatsapp}
@@ -150,7 +150,7 @@ export function Settings() {
       <OpportunityTypes />
 
       <section>
-        <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Your profile</h2>
+        <h2 className="display mb-3 px-1 text-[28px]">Your profile</h2>
         <div className="panel divide-y divide-hairline">
           <Link to="/onboarding?restart=1&path=cv" className="flex items-center justify-between px-5 py-4 transition hover:bg-black/[0.02]">
             <span>
@@ -276,7 +276,7 @@ function OpportunityTypes() {
 
   return (
     <section>
-      <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wider text-ink-faint">What I'm looking for</h2>
+      <h2 className="display mb-3 px-1 text-[28px]">What I'm looking for</h2>
       <div className="card space-y-3">
         <div className="flex flex-wrap gap-2">
           {OPP_TYPES.map((t) => (

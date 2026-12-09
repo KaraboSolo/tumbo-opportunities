@@ -9,7 +9,8 @@ export const models = {
   embed: () => env("GEMINI_MODEL_EMBED", "gemini-embedding-2"),
 };
 
-const EMBED_DIM = Number(Deno.env.get("GEMINI_EMBED_DIM") ?? 768);
+// Must match the halfvec(256) columns (migration 20261209000036).
+const EMBED_DIM = Number(Deno.env.get("GEMINI_EMBED_DIM") ?? 256);
 
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 

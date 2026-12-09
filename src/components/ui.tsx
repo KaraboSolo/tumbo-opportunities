@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export function Spinner({ label }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-3 py-16 text-ink-soft" role="status">
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/10 border-t-brand" />
+      <span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/10 border-t-ink" />
       {label && <span className="text-sm">{label}</span>}
     </div>
   );
@@ -12,8 +12,8 @@ export function Spinner({ label }: { label?: string }) {
 export function Alert({ kind = "error", children }: { kind?: "error" | "info" | "success"; children: ReactNode }) {
   const styles = {
     error: "bg-red-50 text-red-800",
-    info: "bg-brand-light text-brand-dark",
-    success: "bg-green-50 text-green-800",
+    info: "bg-lilac text-brand-dark",
+    success: "bg-go-soft text-go-ink",
   }[kind];
   return (
     <div className={`rounded-2xl px-4 py-3 text-sm ${styles}`} role={kind === "error" ? "alert" : "status"}>
@@ -22,10 +22,10 @@ export function Alert({ kind = "error", children }: { kind?: "error" | "info" | 
   );
 }
 
-export function PageTitle({ title, subtitle, eyebrow }: { title: string; subtitle?: ReactNode; eyebrow?: string }) {
+/** Page heading. `eyebrow` is accepted for older callers but no longer shown. */
+export function PageTitle({ title, subtitle }: { title: string; subtitle?: ReactNode; eyebrow?: string }) {
   return (
     <div className="mb-8 animate-rise">
-      {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
       <h1 className="large-title">{title}</h1>
       {subtitle && <p className="mt-2 text-[17px] leading-relaxed text-ink-soft">{subtitle}</p>}
     </div>

@@ -1,92 +1,146 @@
+import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useSetting } from "../lib/settings";
+import { loadSlip, resetSlip, useSlip } from "../lib/slip";
+import { Logo } from "./Bets";
 import { Icon, type IconName } from "./Icon";
+import { MehloDefs } from "./Mehlo";
 
 const ALL_TABS: { to: string; label: string; icon: IconName; section: boolean }[] = [
   { to: "/matches", label: "My matches", icon: "sparkles", section: true },
   { to: "/explore", label: "Explore", icon: "search", section: true },
+  { to: "/slip", label: "My Slip", icon: "slip", section: true },
   { to: "/government", label: "Government", icon: "building", section: true },
   { to: "/settings", label: "Settings", icon: "gear", section: false },
 ];
 
+/** Opens the visitor's slip drawer on the home page. */
+export const OPEN_SLIP_EVENT = "tumbo:open-slip";
+
 export function Layout() {
   const { session, profile } = useAuth();
   const { pathname } = useLocation();
+  const slip = useSlip();
   const onboarded = profile?.onboarding_status === "matched";
   const showTabs = !!session && onboarded;
   const govEnabled = useSetting("gov_vacancies_enabled");
   const TABS = ALL_TABS.filter((t) => t.to !== "/government" || govEnabled);
+  const home = pathname === "/";
+  const slipCount = session ? slip.items?.length ?? 0 : slip.pending.length;
+
+  // Keep My Slip in step with the signed-in account.
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) loadSlip(true);
+    else resetSlip();
+  }, [userId]);
+
+  const count = (
+    <span data-slip-count className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-go px-2 text-[13px] font-bold tabular-nums text-ink">
+      {slipCount}
+    </span>
+  );
 
   return (
     <div className="flex min-h-screen flex-col">
-      <div className="brand-gradient h-[3px]" aria-hidden="true" />
-      <header className="glass sticky top-0 z-30 border-b border-hairline">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
-          <Link to={session ? (onboarded ? "/matches" : "/onboarding") : "/"} aria-label="Tumbo home" className="shrink-0">
-            <img src="/logo.png" alt="Tumbo" className="h-7 w-auto" width={112} height={28} />
+      <MehloDefs />
+      <header className="glass sticky top-0 z-40 border-b border-hairline">
+        <div className={`mx-auto flex h-16 items-center gap-3 px-4 sm:gap-4 ${home ? "max-w-6xl sm:px-6" : "max-w-5xl"}`}>
+          <Link to={session ? (onboarded ? "/matches" : "/onboarding") : "/"} aria-label="TUMBO Bets home" className="shrink-0">
+            <Logo />
           </Link>
 
           {showTabs && (
-            <nav className="segmented hidden sm:inline-flex" aria-label="Sections">
+            <nav className="segmented ml-2 hidden md:inline-flex" aria-label="Sections">
               {TABS.filter((t) => t.section).map((t) => (
                 <NavLink key={t.to} to={t.to} className={({ isActive }) => (isActive ? "active" : "hover:text-ink")}>
                   {t.label}
+                  {t.to === "/slip" && slipCount > 0 && <span className="ml-1.5 tabular-nums opacity-70">{slipCount}</span>}
                 </NavLink>
               ))}
             </nav>
           )}
 
+          <div className="flex-1" />
+
           {session ? (
-            <NavLink
-              to="/settings"
-              aria-label="Settings"
-              className={({ isActive }) =>
-                `hidden h-9 w-9 items-center justify-center rounded-full transition sm:flex ${
-                  isActive ? "bg-black/[0.06] text-ink" : "text-ink-soft hover:bg-black/[0.04] hover:text-ink"
-                } ${showTabs ? "" : "!flex"}`}
-            >
-              <Icon name="gear" />
-            </NavLink>
+            <>
+              {showTabs && (
+                <Link to="/slip" aria-label={`My Slip, ${slipCount} saved`} className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline py-0 pl-3.5 pr-1.5 text-[15px] font-bold transition hover:border-ink md:hidden">
+                  <span className="hidden min-[380px]:inline">My Slip</span>{count}
+                </Link>
+              )}
+              <NavLink
+                to="/settings"
+                aria-label="Settings"
+                className={({ isActive }) =>
+                  `h-10 w-10 items-center justify-center rounded-full transition ${
+                    isActive ? "bg-ink text-white" : "text-ink-soft hover:bg-canvas hover:text-ink"
+                  } ${showTabs ? "hidden md:flex" : "flex"}`}
+              >
+                <Icon name="gear" />
+              </NavLink>
+            </>
           ) : (
-            pathname !== "/login" && <Link to="/login" className="btn-ghost py-1.5 text-sm">Log in</Link>
+            <>
+              {home && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event(OPEN_SLIP_EVENT))}
+                  aria-label={`My Slip, ${slipCount} picked`}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3.5 pr-1.5 text-[15px] font-bold transition hover:border-ink"
+                >
+                  <span className="hidden sm:inline">My Slip</span>{count}
+                </button>
+              )}
+              {pathname !== "/login" && <Link to="/login" className="btn-secondary hidden h-11 sm:inline-flex">Log in</Link>}
+              {pathname !== "/signup" && <Link to="/signup" className="btn-primary h-11">Join free</Link>}
+            </>
           )}
         </div>
       </header>
 
-      <main className={`mx-auto w-full max-w-3xl flex-1 px-4 pt-8 ${showTabs ? "pb-28 sm:pb-12" : "pb-12"}`}>
+      <main className={home ? "flex-1" : `mx-auto w-full max-w-3xl flex-1 px-4 pt-8 ${showTabs ? "pb-28 md:pb-12" : "pb-12"}`}>
         <Outlet />
       </main>
 
-      <footer className={`border-t border-hairline ${showTabs ? "mb-20 sm:mb-0" : ""}`}>
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-ink-faint">
-          <span>
-            Jobs powered by{" "}
-            <a href="https://www.adzuna.co.za" target="_blank" rel="noopener noreferrer" className="underline hover:text-ink">
-              Adzuna
-            </a>
+      <footer className={home ? "bg-go" : `border-t border-hairline ${showTabs ? "mb-20 md:mb-0" : ""}`}>
+        <div className={`mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm ${home ? "max-w-6xl border-t border-ink/15 pb-28 text-ink sm:px-6 sm:pb-6 sm:pr-32" : "max-w-5xl text-ink-faint"}`}>
+          <span>&copy; {new Date().getFullYear()} TUMBO</span>
+          <span className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link to="/privacy" className="hover:underline">Privacy policy</Link>
+            <span>
+              Jobs powered by{" "}
+              <a href="https://www.adzuna.co.za" target="_blank" rel="noopener noreferrer" className="underline">Adzuna</a>
+            </span>
           </span>
-          <Link to="/privacy" className="hover:text-ink">Privacy policy</Link>
         </div>
       </footer>
 
       {showTabs && (
         <nav
-          className="glass fixed inset-x-0 bottom-0 z-30 border-t border-hairline pb-[env(safe-area-inset-bottom)] sm:hidden"
+          className="glass fixed inset-x-0 bottom-0 z-30 border-t border-hairline pb-[env(safe-area-inset-bottom)] md:hidden"
           aria-label="Sections"
         >
-          <div className={`mx-auto grid max-w-md ${TABS.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+          <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
             {TABS.map((t) => (
               <NavLink
                 key={t.to}
                 to={t.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition ${
-                    isActive ? "text-brand" : "text-ink-faint"
+                  `flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition ${
+                    isActive ? "text-ink" : "text-ink-faint"
                   }`}
               >
-                <Icon name={t.icon} className="h-6 w-6" />
-                {t.label}
+                {({ isActive }) => (
+                  <>
+                    <span className={`grid h-8 w-12 place-items-center rounded-full transition ${isActive ? "bg-sun" : ""}`}>
+                      <Icon name={t.icon} className="h-[22px] w-[22px]" />
+                    </span>
+                    {t.label}
+                  </>
+                )}
               </NavLink>
             ))}
           </div>

@@ -1,23 +1,28 @@
 /** @type {import('tailwindcss').Config} */
+// TUMBO Bets design language: daytime colours from the TUMBO logo, navy ink, one green action colour.
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        brand: { DEFAULT: "#24448f", dark: "#1b3470", light: "#eef2fb" },
-        ink: { DEFAULT: "#1d1d1f", soft: "#6e6e73", faint: "#86868b" },
-        canvas: "#f5f5f7",
-        hairline: "rgba(0, 0, 0, 0.08)",
+        // Accent for links, icons and highlights (Mehlo's grape). White text on it passes AA.
+        brand: { DEFAULT: "#4a1575", dark: "#34104f", light: "#f1e6fb" },
+        ink: { DEFAULT: "#1c1a4a", soft: "#4b4a72", faint: "#6a6990" },
+        canvas: "#f6f5fc",
+        hairline: "#e4e2f0",
+        go: { DEFAULT: "#2dc163", hi: "#25ad57", soft: "#dff6e7", ink: "#12683a" }, // the action colour, always with ink text
+        sun: { DEFAULT: "#ffce3a", soft: "#fff3c4" },
+        lilac: "#f1e6fb",
+        flare: { DEFAULT: "#f07a1a", soft: "#fff1e6", ink: "#a94600" },
+        face: "#264585", // Mehlo's face
       },
       fontFamily: {
-        sans: [
-          "-apple-system", "BlinkMacSystemFont", "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue", "Arial",
-          "sans-serif",
-        ],
+        sans: ["Figtree", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+        display: ["'Bricolage Grotesque'", "'Arial Narrow'", "system-ui", "sans-serif"],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)",
-        lift: "0 2px 4px rgba(0,0,0,0.05), 0 16px 40px rgba(0,0,0,0.08)",
+        card: "0 1px 2px rgba(28,26,74,0.06), 0 10px 30px rgba(28,26,74,0.07)",
+        lift: "0 2px 4px rgba(28,26,74,0.06), 0 18px 44px rgba(28,26,74,0.12)",
       },
       keyframes: {
         rise: { from: { opacity: "0", transform: "translateY(8px)" }, to: { opacity: "1", transform: "none" } },

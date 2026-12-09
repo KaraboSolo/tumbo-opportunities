@@ -61,7 +61,7 @@ export function Signup() {
 
   return (
     <div className="mx-auto max-w-md">
-      <PageTitle title="Create your account" subtitle="It's free. You'll upload your CV next." />
+      <PageTitle title="Join free" subtitle="No fees, ever. You'll upload your CV next." />
       <form onSubmit={onSubmit} className="card space-y-4 sm:p-7" noValidate>
         <div>
           <label htmlFor="name" className="label">Full name</label>
@@ -105,7 +105,7 @@ export function Signup() {
         <Turnstile onToken={onToken} />
         {error && <Alert>{error}</Alert>}
         <button type="submit" className="btn-primary w-full" disabled={busy}>
-          {busy ? "Creating your account..." : "Create account"}
+          {busy ? "Creating your account..." : "Join free"}
         </button>
         <p className="text-center text-sm text-ink-soft">
           Already have an account? <Link to="/login" className="text-brand underline">Log in</Link>

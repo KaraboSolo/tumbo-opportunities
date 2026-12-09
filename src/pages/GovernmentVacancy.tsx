@@ -89,7 +89,7 @@ export function GovernmentVacancy() {
       </button>
 
       <p className="text-sm font-medium text-ink-soft">{v.department}</p>
-      <h1 className="mt-1 text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[32px]">{v.title}</h1>
+      <h1 className="display mt-1 text-[36px] text-ink sm:text-[44px]">{v.title}</h1>
       {v.directorate && <p className="mt-1 text-[15px] text-ink-soft">{v.directorate}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {closing && (
@@ -108,14 +108,14 @@ export function GovernmentVacancy() {
       {/* Key facts */}
       <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-3xl bg-hairline shadow-card">
         <Fact icon="wallet" label="Salary" value={salary ?? "Not stated"}
-          sub={[v.salary_level ? `Level ${v.salary_level}` : null, v.all_inclusive ? "All-inclusive package" : monthlySalary(v.salary_min, v.salary_max)].filter(Boolean).join(" · ") || undefined} />
+          sub={[v.salary_level ? `Level ${v.salary_level}` : null, v.all_inclusive ? "All-inclusive package" : monthlySalary(v.salary_min, v.salary_max)].filter(Boolean).join(", ") || undefined} />
         <Fact icon="calendar" label="Closing date"
           value={v.closing_date ? formatDate(v.closing_date, true)! : "See advert"}
           sub={v.closing_time ? `By ${v.closing_time}` : undefined} />
         <Fact icon="pin" label={v.centres.length > 1 ? `Centres (${v.centres.length})` : "Centre"}
           value={v.centres.length ? v.centres.map((c) => c.centre).slice(0, 3).join("; ") + (v.centres.length > 3 ? "…" : "") : v.province ?? "Not stated"} />
         <Fact icon="briefcase" label="Type"
-          value={[employmentLabel(v.employment_type), v.contract_duration].filter(Boolean).join(" · ") || "Not stated"}
+          value={[employmentLabel(v.employment_type), v.contract_duration].filter(Boolean).join(", ") || "Not stated"}
           sub={v.num_posts > 1 ? `${v.num_posts} posts` : undefined} />
       </dl>
 
@@ -214,7 +214,7 @@ export function GovernmentVacancy() {
 
       <p className="mt-8 text-xs leading-relaxed text-ink-faint">
         Source: Public Service Vacancy Circular {circular ? `${circular.circular_number} of ${circular.year}` : ""}
-        {" "}· Post {v.post_number}{v.source_page ? ` · page ${v.source_page}` : ""}.{" "}
+        {" "}Post {v.post_number}{v.source_page ? `, page ${v.source_page}` : ""}.{" "}
         <a href={DPSA_CIRCULARS_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-ink">
           View circulars on the DPSA website
         </a>

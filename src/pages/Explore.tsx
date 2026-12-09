@@ -5,6 +5,7 @@ import { JOB_TYPES, moneyLine, type OppStatus, type OppType, PROVINCES } from ".
 import { Icon } from "../components/Icon";
 import { NeverPay, OppFilters, StatusBadge, TypeBadge } from "../components/OppBadges";
 import { Alert, ago } from "../components/ui";
+import { SlipButton, flyToSlip } from "../components/Bets";
 
 const PAGE = 20;
 
@@ -95,10 +96,9 @@ export function Explore() {
   return (
     <div>
       <div className="mb-6 animate-rise">
-        <p className="text-[13px] font-semibold uppercase tracking-wider text-ink-faint">Explore</p>
-        <h1 className="text-[28px] font-bold tracking-tight text-ink">All opportunities</h1>
-        <p className="mt-1 text-[15px] text-ink-soft">
-          Jobs, learnerships, internships, apprenticeships and bursaries. For ones chosen for you, see{" "}
+        <h1 className="large-title">Explore</h1>
+        <p className="mt-2 text-[17px] text-ink-soft">
+          Everything open across South Africa: jobs, learnerships, internships, apprenticeships and bursaries. For ones chosen for you, see{" "}
           <Link to="/matches" className="font-medium text-brand">My matches</Link>.
         </p>
       </div>
@@ -112,7 +112,7 @@ export function Explore() {
           placeholder="Title, skill, field or organisation"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="input rounded-2xl border-transparent bg-black/[0.05] py-3.5 pl-11 pr-11 focus:bg-white [&::-webkit-search-cancel-button]:hidden"
+          className="input py-3.5 pl-11 pr-11 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
@@ -190,7 +190,7 @@ export function Explore() {
 /** A compact row: deliberately quieter than a match card. */
 function ResultRow({ r }: { r: Result }) {
   const money = moneyLine(r);
-  const meta = [r.organisation, r.location_display].filter(Boolean).join(" · ");
+  const meta = [r.organisation, r.location_display].filter(Boolean).join(", ");
   const closed = r.status === "expired" || r.status === "withdrawn";
   const href = r.apply_url ?? r.source_url ?? undefined;
   const checked = r.last_checked_at
@@ -209,13 +209,10 @@ function ResultRow({ r }: { r: Result }) {
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
             <TypeBadge type={r.type} />
             {r.is_match && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand/[0.08] px-2 py-0.5 text-[11px] font-semibold text-brand">
-                <Icon name="sparkles" className="h-3 w-3" />
-                Your match
-              </span>
+              <span className="inline-flex items-center rounded-full bg-sun px-2.5 py-1 text-[13px] font-bold text-ink">Your match</span>
             )}
           </div>
-          <h2 className="text-[15px] font-semibold leading-snug text-ink">{r.title}</h2>
+          <h2 className="text-[17px] font-bold leading-snug text-ink">{r.title}</h2>
           {meta && <p className="truncate text-sm text-ink-soft">{meta}</p>}
           {r.snippet && <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-ink-faint">{r.snippet}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
@@ -224,7 +221,7 @@ function ResultRow({ r }: { r: Result }) {
           </div>
           <p className="mt-1.5 text-[11px] text-ink-faint">
             {r.source_name ? `Source: ${r.source_name}${checked ? `, checked ${checked}` : ""}` : r.posted_at ? `Posted ${ago(r.posted_at)?.toLowerCase()}` : ""}
-            {!r.apply_url && r.how_to_apply ? ` · ${r.how_to_apply}` : ""}
+            {!r.apply_url && r.how_to_apply ? `. ${r.how_to_apply}` : ""}
           </p>
         </div>
         <Icon
@@ -232,12 +229,12 @@ function ResultRow({ r }: { r: Result }) {
           className="mt-1 h-4 w-4 shrink-0 text-ink-faint transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand"
         />
       </a>
-      {!closed && (r.type === "bursary" || r.type === "scholarship") && (
-        <div className="-mt-1.5 px-4 pb-3">
-          <Link to={`/apply/opp/${r.id}`} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand hover:underline">
-            <Icon name="sparkles" className="h-3.5 w-3.5" />
-            Help me apply
-          </Link>
+      {!closed && (
+        <div className="-mt-1 flex items-center gap-2 px-4 pb-3.5">
+          <SlipButton opportunityId={r.id} onAdded={flyToSlip} className="h-9 w-9" />
+          {(r.type === "bursary" || r.type === "scholarship") && (
+            <Link to={`/apply/opp/${r.id}`} className="btn-ink h-9 px-4 text-sm">Help me apply</Link>
+          )}
         </div>
       )}
     </li>

@@ -66,7 +66,7 @@ export function Matches() {
           <OppFilters types={types} onTypes={setTypes} includeClosed={includeClosed} onIncludeClosed={setIncludeClosed} counts={counts} />
           {newCount > 0 && (
             <button type="button" className="chip" aria-pressed={newOnly} onClick={() => setNewOnly(!newOnly)}>
-              New only · {newCount}
+              New only <span className="text-xs opacity-60">{newCount}</span>
             </button>
           )}
         </div>

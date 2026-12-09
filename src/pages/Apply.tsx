@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { callFunction, supabase } from "../lib/supabase";
+import { useSetting } from "../lib/settings";
 import type { FormField, FormModel } from "../lib/pdfform";
 import { Icon } from "../components/Icon";
 import { Alert, Spinner } from "../components/ui";
@@ -103,7 +104,7 @@ export function Apply() {
       <header>
         <p className="eyebrow">Application helper</p>
         <p className="mt-2 text-sm font-medium text-ink-soft">{opp.organisation ?? "Funder not stated"}</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{opp.title}</h1>
+        <h1 className="display text-[36px] text-ink sm:text-[44px]">{opp.title}</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {opp.closing_date ? `Closes ${fmtDate(opp.closing_date)}` : opp.closing_date_text ?? "Closing date not stated, check the funder's site"}
         </p>
@@ -157,6 +158,8 @@ function PackView({ opp, pack, setPack, busy, run, onRefresh }: {
   run: Run;
   onRefresh: () => void;
 }) {
+  const { kind, id } = useParams();
+  const letterOn = useSetting("letter_writer_enabled");
   const plan = pack.plan!;
   const [facts, setFacts] = useState<Record<string, string>>(pack.facts ?? {});
   const [pasted, setPasted] = useState(pack.pasted_questions ?? "");
@@ -273,6 +276,12 @@ function PackView({ opp, pack, setPack, busy, run, onRefresh }: {
       {drafts.length > 0 && (
         <Section title="Your drafts" icon="document">
           <p className="text-sm text-ink-soft">These are a starting point in your own words. Edit them until every sentence is true and sounds like you.</p>
+          {letterOn && (
+            <Link to={`/letter/${kind}/${id}`} className="flex items-center justify-between gap-3 rounded-2xl bg-lilac px-4 py-3 text-[15px] font-semibold text-brand hover:bg-brand/10">
+              <span>Need the motivation letter as a proper, signed-off letter? Open it in the letter writer to edit, fact check and download a PDF.</span>
+              <Icon name="chevronRight" className="h-4 w-4 shrink-0" />
+            </Link>
+          )}
           {drafts.map((d, i) => {
             const n = words(d.text);
             const over = d.word_limit && n > d.word_limit;

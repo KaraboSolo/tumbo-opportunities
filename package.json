@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "@supabase/supabase-js": "^2.118.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",

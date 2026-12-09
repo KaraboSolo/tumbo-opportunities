@@ -6,7 +6,7 @@ export function Paused() {
 
   return (
     <div className="mx-auto max-w-md py-12 text-center">
-      <h1 className="text-[28px] font-bold tracking-tight">{invalid ? "That link didn't work" : "Notifications paused"}</h1>
+      <h1 className="display text-[40px]">{invalid ? "That link didn't work" : "Notifications paused"}</h1>
       <p className="mt-3 text-ink-soft">
         {invalid
           ? "You can pause notifications from Settings instead."
