@@ -26,6 +26,7 @@ interface GetResponse {
 }
 
 type Editable = "sender" | "recipient" | "subject" | "greeting" | "body" | "closing";
+const FIELDS: Editable[] = ["sender", "recipient", "subject", "greeting", "body", "closing"];
 
 const loadPdf = () => import("../lib/letterPdf");
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
@@ -51,7 +52,7 @@ function Grow({ value, className = "", taRef, ...rest }: TextareaHTMLAttributes<
   }, [value, ref]);
   return (
     <textarea ref={ref} value={value} rows={1} spellCheck
-      className={`block w-full resize-none overflow-hidden rounded-md bg-transparent px-1 -mx-1 leading-[1.55] outline-none transition focus:bg-sun-soft/60 ${className}`}
+      className={`block w-full resize-none overflow-hidden rounded-md bg-transparent px-1 -mx-1 leading-[1.55] cursor-text outline-none transition hover:bg-canvas focus:bg-sun-soft/60 ${className}`}
       {...rest} />
   );
 }
@@ -87,35 +88,86 @@ export function Letter() {
     if (letter) sha([letter.subject, letter.body].join("\n\n")).then(setHash);
   }, [letter?.subject, letter?.body]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The words as last saved, so edits can be undone and we know when there's something to save.
+  const savedCopy = useRef<LetterRow | null>(null);
+  const backupKey = (id: number) => `tumbo-letter-draft-${id}`;
+  const [restore, setRestore] = useState<LetterRow | null>(null);
+
+  useEffect(() => {
+    if (!data?.letter) return;
+    savedCopy.current = data.letter;
+    // Unsaved edits from an earlier visit (closed tab, dead battery) are kept on this device.
+    try {
+      const raw = localStorage.getItem(backupKey(data.letter.id));
+      const b = raw ? (JSON.parse(raw) as LetterRow) : null;
+      if (b && FIELDS.some((f) => b[f] !== data.letter![f])) setRestore(b);
+    } catch { /* storage blocked */ }
+  }, [data]);
+
   const persist = useCallback(async (l: LetterRow) => {
     setSaved("saving");
     const { error: e } = await supabase.from("letters").update({
       sender: l.sender, recipient: l.recipient, subject: l.subject, greeting: l.greeting, body: l.body, closing: l.closing,
       updated_at: new Date().toISOString(),
     }).eq("id", l.id);
-    setSaved(e ? "unsaved" : "saved");
-    if (e) setError("We couldn't save your changes. Check your connection; we'll try again when you type.");
+    if (e) {
+      setSaved("unsaved");
+      setError("We couldn't save your draft. Check your connection and tap Save again. Your edits are still here.");
+      return false;
+    }
+    savedCopy.current = l;
+    try { localStorage.removeItem(backupKey(l.id)); } catch { /* storage blocked */ }
+    setSaved("saved");
+    setError(null);
+    return true;
   }, []);
 
   const edit = (field: Editable, value: string) => {
     if (!letter) return;
     const next = { ...letter, [field]: value };
     setLetter(next);
-    setSaved("unsaved");
+    const dirty = !!savedCopy.current && FIELDS.some((f) => next[f] !== savedCopy.current![f]);
+    setSaved(dirty ? "unsaved" : "saved");
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => persist(next), 900);
+    timer.current = window.setTimeout(() => {
+      try {
+        if (dirty) localStorage.setItem(backupKey(next.id), JSON.stringify(next));
+        else localStorage.removeItem(backupKey(next.id));
+      } catch { /* storage blocked */ }
+    }, 400);
   };
 
-  // Save straight away when they leave the page.
+  const save = useCallback(() => { if (letter && saved === "unsaved") persist(letter); }, [letter, saved, persist]);
+
+  function undoEdits() {
+    if (!savedCopy.current) return;
+    setLetter({ ...savedCopy.current, fact_check: letter?.fact_check ?? savedCopy.current.fact_check });
+    setSaved("saved");
+    try { localStorage.removeItem(backupKey(savedCopy.current.id)); } catch { /* storage blocked */ }
+  }
+
+  // Ctrl+S or Cmd+S saves; leaving with unsaved edits asks first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+    };
+    const onLeave = (e: BeforeUnloadEvent) => { if (saved === "unsaved") { e.preventDefault(); e.returnValue = ""; } };
+    addEventListener("keydown", onKey);
+    addEventListener("beforeunload", onLeave);
+    return () => { removeEventListener("keydown", onKey); removeEventListener("beforeunload", onLeave); };
+  }, [save, saved]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   async function write(instruction?: string) {
     setBusy("write");
     setError(null);
     try {
-      if (letter && saved !== "saved") await persist(letter);
       const r = await callFunction<{ letter: LetterRow }>("letter-writer", { op: "write", ...target, notes, instruction });
       setLetter(r.letter);
+      savedCopy.current = r.letter;
+      setSaved("saved");
+      setRestore(null);
+      try { localStorage.removeItem(backupKey(r.letter.id)); } catch { /* storage blocked */ }
       setCustom("");
       setBusy(null);
       if (data?.features.checker) await check(r.letter);
@@ -133,7 +185,7 @@ export function Letter() {
     setError(null);
     try {
       window.clearTimeout(timer.current);
-      if (!fresh) await persist(l);
+      if (!fresh && saved === "unsaved" && !(await persist(l))) { setBusy(null); return; }
       const r = await callFunction<{ letter: LetterRow }>("letter-writer", { op: "check", letter_id: l.id });
       setLetter((cur) => (cur ? { ...cur, fact_check: r.letter.fact_check } : r.letter));
     } catch (e) {
@@ -199,7 +251,10 @@ export function Letter() {
 
   return (
     <div className="pb-28 lg:pb-0">
-      <Link to="/slip" className="btn-ghost -ml-3 mb-2"><Icon name="chevronLeft" className="h-4 w-4" />My Slip</Link>
+      <Link to="/slip" className="btn-ghost -ml-3 mb-2"
+        onClick={(e) => { if (saved === "unsaved" && !window.confirm("You have edits that aren't saved. Leave without saving?")) e.preventDefault(); }}>
+        <Icon name="chevronLeft" className="h-4 w-4" />My Slip
+      </Link>
       <header className="mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={o.type} />
@@ -220,6 +275,16 @@ export function Letter() {
         </div>
       )}
 
+      {restore && letter && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-lilac px-5 py-4" role="alert">
+          <p className="text-[15px] font-semibold text-ink">You have edits from last time that weren't saved.</p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary py-2" onClick={() => { setRestore(null); try { localStorage.removeItem(backupKey(restore.id)); } catch { /* storage blocked */ } }}>Discard them</button>
+            <button type="button" className="btn-ink py-2" onClick={() => { setLetter({ ...restore, fact_check: letter.fact_check }); setSaved("unsaved"); setRestore(null); }}>Bring them back</button>
+          </div>
+        </div>
+      )}
+
       {!letter && busy !== "write" && (
         <BeforeWriting kind={kind} notes={notes} setNotes={setNotes} enabled={features.writer} onWrite={() => write()} />
       )}
@@ -228,7 +293,23 @@ export function Letter() {
 
       {letter && busy !== "write" && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          {/* The page */}
+          {/* The page, with a bar that says it's editable and saves it */}
+          <div>
+          <div className="sticky top-16 z-20 -mx-1 mb-3 flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-2.5 shadow-card backdrop-blur">
+            <Icon name="pen" className="h-4 w-4 shrink-0 text-brand" />
+            <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink-soft" aria-live="polite">
+              {saved === "unsaved" ? <><b className="text-ink">Unsaved edits.</b> Save when you're done.</>
+                : saved === "saving" ? "Saving your draft"
+                : <><span className="hidden sm:inline">Tap any part of the letter to change it. </span>All changes saved.</>}
+            </p>
+            {saved === "unsaved" && (
+              <button type="button" onClick={undoEdits} className="btn-ghost hidden h-9 px-3 text-[14px] text-ink-soft sm:inline-flex">Undo changes</button>
+            )}
+            <button type="button" onClick={save} disabled={saved !== "unsaved"}
+              className={`btn hidden h-9 px-4 text-[14px] lg:inline-flex ${saved === "unsaved" ? "bg-ink text-white hover:bg-[#2c2970]" : "bg-go-soft text-go-ink disabled:opacity-100"}`}>
+              {saved === "unsaved" ? "Save draft" : saved === "saving" ? "Saving" : <><Icon name="check" className="h-4 w-4" />Saved</>}
+            </button>
+          </div>
           <article aria-label={`Your ${label}, editable`}
             className="relative rounded-[6px] bg-white px-6 py-8 text-[15px] text-[#1b1b20] shadow-lift sm:px-14 sm:py-14"
             style={{ fontFamily: "Helvetica, Arial, sans-serif" }}>
@@ -252,10 +333,11 @@ export function Letter() {
             <div className="mt-4">
               <Grow aria-label="Sign-off" value={letter.closing} onChange={(e) => edit("closing", e.target.value)} />
             </div>
-            <p className="absolute bottom-3 right-5 text-[12px] text-ink-faint" aria-live="polite" style={{ fontFamily: "Figtree, sans-serif" }}>
-              {words} words, {saved === "saving" ? "saving" : saved === "saved" ? "saved" : "editing"}
+            <p className="absolute bottom-3 right-5 text-[12px] text-ink-faint" style={{ fontFamily: "Figtree, sans-serif" }}>
+              {words} words
             </p>
           </article>
+          </div>
 
           {/* Tools */}
           <aside className="space-y-4 lg:sticky lg:top-24">
@@ -291,7 +373,7 @@ export function Letter() {
             {features.writer && (
               <section className="card">
                 <h2 className="text-[16px] font-bold text-ink">Rewrite it</h2>
-                <p className="mt-1 text-sm text-ink-soft">This replaces the whole letter, including your edits.</p>
+                <p className="mt-1 text-sm text-ink-soft">This replaces the whole letter, including your saved and unsaved edits.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {REWRITES.filter((r) => kind === "cover" || r !== "Lead with my work experience").map((r) => (
                     <button key={r} type="button" disabled={!!busy} onClick={() => write(r)}
@@ -317,7 +399,7 @@ export function Letter() {
             )}
 
             <p className="px-1 text-[13px] text-ink-faint">
-              Read it out loud before you send it. If a sentence doesn't sound like you, change it. Your edits save as you type.
+              Read it out loud before you send it. If a sentence doesn't sound like you, change it, then tap Save draft. Your draft stays in My Slip.
             </p>
           </aside>
         </div>
@@ -327,9 +409,15 @@ export function Letter() {
       {letter && busy !== "write" && (
         <div className="fixed inset-x-0 bottom-[68px] z-30 border-t border-hairline bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-xl gap-2">
-            <button type="button" className="btn-primary flex-1" onClick={() => pdf()} disabled={busy === "pdf"}>
-              <Icon name="download" className="h-4 w-4" />{busy === "pdf" ? "Making PDF" : "Download PDF"}
-            </button>
+            {saved !== "saved" ? (
+              <button type="button" className="btn-ink flex-1" onClick={save} disabled={saved === "saving"}>
+                {saved === "saving" ? "Saving" : "Save draft"}
+              </button>
+            ) : (
+              <button type="button" className="btn-primary flex-1" onClick={() => pdf()} disabled={busy === "pdf"}>
+                <Icon name="download" className="h-4 w-4" />{busy === "pdf" ? "Making PDF" : "Download PDF"}
+              </button>
+            )}
             <button type="button" className="btn-secondary" onClick={copy}>
               <Icon name={copied ? "check" : "copy"} className="h-4 w-4" />{copied ? "Copied" : "Copy"}
             </button>
