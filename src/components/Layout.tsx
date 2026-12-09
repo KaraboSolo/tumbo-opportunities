@@ -95,7 +95,7 @@ export function Layout() {
                   type="button"
                   onClick={() => window.dispatchEvent(new Event(OPEN_SLIP_EVENT))}
                   aria-label={`My Slip, ${slipCount} picked`}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3 pr-4 text-[15px] font-bold transition hover:border-ink"
+                  className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-hairline px-2.5 text-[15px] font-bold transition hover:border-ink min-[400px]:pl-3 min-[400px]:pr-4"
                 >
                   {count}<span className="hidden min-[400px]:inline">My Slip</span>
                 </button>

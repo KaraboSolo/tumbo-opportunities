@@ -15,6 +15,7 @@ const VOICE = () => Deno.env.get("GEMINI_MEHLO_VOICE") ?? "Puck";
 interface FeedItem {
   id: number; type: string; title: string; organisation: string | null; location_display: string | null;
   closing_date: string; days_left: number; funding_text: string | null; stipend_text: string | null;
+  degree_level?: string | null; field_of_study_text?: string | null; who_for?: string | null;
 }
 
 async function visitorKey(req: Request): Promise<string> {
@@ -127,6 +128,7 @@ async function chat(req: Request, body: Record<string, unknown>) {
     const results = found.map((r) => ({
       id: r.id, type: r.type, title: r.title, organisation: r.organisation, where: r.location_display,
       closes_in_days: r.days_left ?? "not stated", value: (r.funding_text ?? r.stipend_text ?? "").slice(0, 80) || undefined,
+      level: r.degree_level ?? undefined, field: r.field_of_study_text ?? undefined, who_for: r.who_for || undefined,
     }));
     out = await call(chatSystem(false), `\n<search_results query="${out.search.replace(/"/g, "")}">\n${JSON.stringify(results)}\n</search_results>`);
   }
