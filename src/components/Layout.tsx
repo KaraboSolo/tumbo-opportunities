@@ -36,9 +36,15 @@ export function Layout() {
     else resetSlip();
   }, [userId]);
 
+  // The slip ticket, with the count on it once something's been picked. Picks fly to this.
   const count = (
-    <span data-slip-count className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-go px-2 text-[13px] font-bold tabular-nums text-ink">
-      {slipCount}
+    <span data-slip-count className="relative grid h-7 w-7 place-items-center">
+      <Icon name="slip" className="h-[22px] w-[22px]" />
+      {slipCount > 0 && (
+        <span key={slipCount} className="absolute -right-2 -top-1.5 grid h-[19px] min-w-[19px] animate-rise place-items-center rounded-full border-2 border-white bg-go px-1 text-[11px] font-extrabold tabular-nums leading-none text-ink">
+          {slipCount}
+        </span>
+      )}
     </span>
   );
 
@@ -67,8 +73,8 @@ export function Layout() {
           {session ? (
             <>
               {showTabs && (
-                <Link to="/slip" aria-label={`My Slip, ${slipCount} saved`} className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline py-0 pl-3.5 pr-1.5 text-[15px] font-bold transition hover:border-ink md:hidden">
-                  <span className="hidden min-[380px]:inline">My Slip</span>{count}
+                <Link to="/slip" aria-label={`My Slip, ${slipCount} saved`} className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3 pr-4 text-[15px] font-bold transition hover:border-ink md:hidden">
+                  {count}<span>My Slip</span>
                 </Link>
               )}
               <NavLink
@@ -89,9 +95,9 @@ export function Layout() {
                   type="button"
                   onClick={() => window.dispatchEvent(new Event(OPEN_SLIP_EVENT))}
                   aria-label={`My Slip, ${slipCount} picked`}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3.5 pr-1.5 text-[15px] font-bold transition hover:border-ink"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3 pr-4 text-[15px] font-bold transition hover:border-ink"
                 >
-                  <span className="hidden sm:inline">My Slip</span>{count}
+                  {count}<span className="hidden min-[400px]:inline">My Slip</span>
                 </button>
               )}
               {pathname !== "/login" && <Link to="/login" className="btn-secondary hidden h-11 sm:inline-flex">Log in</Link>}

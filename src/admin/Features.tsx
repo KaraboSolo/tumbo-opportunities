@@ -5,6 +5,18 @@ import { Switch } from "./ui";
 
 const FEATURES = [
   {
+    key: "mehlo_chat_enabled",
+    title: "Mehlo chat (AI)",
+    on: "Mehlo answers questions on the home page with Gemini, using live listings. Limited to 40 messages an hour per visitor.",
+    off: "Off. Mehlo still answers simple questions from the home page's own data, without AI.",
+  },
+  {
+    key: "mehlo_voice_enabled",
+    title: "Mehlo voice",
+    on: "Visitors can talk to Mehlo out loud, up to five minutes a time and six times a day each.",
+    off: "Off. The mic buttons are hidden and Mehlo is text only.",
+  },
+  {
     key: "letter_writer_enabled",
     title: "Letter writer",
     on: "People can have Mehlo write a motivation or cover letter, then edit and download it.",

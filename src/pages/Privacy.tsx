@@ -27,6 +27,23 @@ export function Privacy() {
         </p>
       </section>
       <section>
+        <h2 className="font-semibold text-ink">Letters and interview practice</h2>
+        <p>
+          The letter writer and its fact check send Gemini your profile, the listing and anything you add, with your
+          name, email and phone number taken out. Letters are saved to your account until you delete them. In
+          interview practice your voice goes to Gemini Live while you talk; we keep the words of the conversation and
+          the notes in your account, never the recording.
+        </p>
+      </section>
+      <section>
+        <h2 className="font-semibold text-ink">Chatting with Mehlo</h2>
+        <p>
+          What you type or say to Mehlo on the home page goes to Gemini to answer you. We don't save the conversation.
+          To keep usage fair we store a scrambled code made from your internet address for two days, never the address
+          itself. Don't share ID numbers, bank details or passwords with Mehlo.
+        </p>
+      </section>
+      <section>
         <h2 className="font-semibold text-ink">Who sees it</h2>
         <p>
           Nobody else. We don't share your CV with employers. When you open a job, you go to the listing on Adzuna and

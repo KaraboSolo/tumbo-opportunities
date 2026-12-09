@@ -5,7 +5,8 @@ import { supabase } from "../lib/supabase";
 import { formatSalary, homeFor, typeLabel } from "../lib/types";
 import { setInSlip, useSlip } from "../lib/slip";
 import { Countdown, SlipButton, flyToSlip } from "../components/Bets";
-import { MehloAssistant, MehloFace } from "../components/Mehlo";
+import { MehloFace } from "../components/Mehlo";
+import { type ChatReply, MehloChat } from "../components/MehloChat";
 import { TypeBadge } from "../components/OppBadges";
 import { OPEN_SLIP_EVENT } from "../components/Layout";
 
@@ -90,8 +91,8 @@ export function Landing() {
         </div>
       </section>
       <SlipDrawer feed={feed} />
-      <MehloAssistant
-        reply={(q) => answer(q, feed)}
+      <MehloChat
+        fallback={(q) => answer(q, feed)}
         starters={["What's closing this week?", "Find me a bursary", "Is it really free?"]}
       />
     </>
@@ -537,10 +538,10 @@ function SlipDrawer({ feed }: { feed: Feed | null }) {
 
 /* ---------------------------------------------------------------- Mehlo's answers, from the live feed */
 
-function answer(q: string, feed: Feed | null): { text: string; items?: { title: string; note: string }[]; follow: string[] } {
+function answer(q: string, feed: Feed | null): ChatReply {
   const s = q.toLowerCase();
   const soon = feed?.closing_soon ?? [];
-  const list = (xs: FeedItem[]) => xs.slice(0, 3).map((i) => ({ title: i.title, note: `${i.organisation ? `${i.organisation}. ` : ""}${closesLine(i.days_left)}` }));
+  const list = (xs: FeedItem[]) => xs.slice(0, 3).map((i) => ({ id: i.id, type: i.type, title: i.title, organisation: i.organisation, days_left: i.days_left }));
   const of = (types: string[]) => soon.filter((i) => types.includes(i.type));
   const count = (types: string[]) => types.reduce((a, t) => a + (feed?.by_type[t] ?? 0), 0);
 

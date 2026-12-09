@@ -15,7 +15,7 @@
 //       { action: "organisation", id?, patch: { name, aliases, official_domains, apply_domains, careers_urls } }
 import { adminClient, HttpError, json, requireUser, serve, triggerFunction } from "../_shared/http.ts";
 
-const SETTINGS = new Set(["gov_vacancies_enabled", "ai_paused", "letter_writer_enabled", "fact_check_enabled", "interview_practice_enabled"]);
+const SETTINGS = new Set(["gov_vacancies_enabled", "ai_paused", "letter_writer_enabled", "fact_check_enabled", "interview_practice_enabled", "mehlo_chat_enabled", "mehlo_voice_enabled"]);
 
 async function requireAdmin(req: Request): Promise<string> {
   const userId = await requireUser(req);

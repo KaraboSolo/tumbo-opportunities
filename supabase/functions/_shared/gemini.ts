@@ -19,6 +19,8 @@ interface GenerateOptions<T> {
   model: string;
   system: string;
   parts: Part[];
+  /** A whole conversation instead of one user turn (parts is then ignored). */
+  contents?: { role: string; parts: Part[] }[];
   schema: Record<string, unknown>;
   validate: (value: unknown) => value is T;
   temperature?: number;
@@ -53,7 +55,7 @@ export async function generateJson<T>(opts: GenerateOptions<T>): Promise<T> {
   if (await isAiPaused()) throw new HttpError(503, AI_PAUSED_MESSAGE);
   const body = {
     systemInstruction: { parts: [{ text: opts.system }] },
-    contents: [{ role: "user", parts: opts.parts }],
+    contents: opts.contents ?? [{ role: "user", parts: opts.parts }],
     generationConfig: {
       temperature: opts.temperature ?? 0.1,
       ...(opts.maxOutputTokens ? { maxOutputTokens: opts.maxOutputTokens } : {}),
