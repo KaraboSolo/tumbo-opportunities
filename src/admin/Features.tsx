@@ -5,6 +5,12 @@ import { Switch } from "./ui";
 
 const FEATURES = [
   {
+    key: "free_tools_enabled",
+    title: "Free AI tools",
+    on: "Anyone can use the CV builder, motivation letter, interview prep and email writer at /tools. Nothing is saved; 25 uses an hour per visitor.",
+    off: "Off. The AI Tools page still shows, with a note that the tools are resting.",
+  },
+  {
     key: "mehlo_chat_enabled",
     title: "Mehlo chat (AI)",
     on: "Mehlo answers questions on the home page with Gemini, using live listings. Limited to 40 messages an hour per visitor.",

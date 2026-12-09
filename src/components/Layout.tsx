@@ -6,6 +6,7 @@ import { loadSlip, resetSlip, useSlip } from "../lib/slip";
 import { Logo } from "./Bets";
 import { Icon, type IconName } from "./Icon";
 import { MehloDefs } from "./Mehlo";
+import { SITE_LINKS, SiteNav } from "./SiteNav";
 
 const ALL_TABS: { to: string; label: string; icon: IconName; section: boolean }[] = [
   { to: "/matches", label: "My matches", icon: "sparkles", section: true },
@@ -27,6 +28,8 @@ export function Layout() {
   const govEnabled = useSetting("gov_vacancies_enabled");
   const TABS = ALL_TABS.filter((t) => t.to !== "/government" || govEnabled);
   const home = pathname === "/";
+  // Pages that lay out their own full-width sections.
+  const wide = /^\/(about|blog|events|tools)(\/|$)/.test(pathname);
   const slipCount = session ? slip.items?.length ?? 0 : slip.pending.length;
 
   // Keep My Slip in step with the signed-in account.
@@ -52,7 +55,7 @@ export function Layout() {
     <div className="flex min-h-screen flex-col">
       <MehloDefs />
       <header className="glass sticky top-0 z-40 border-b border-hairline">
-        <div className={`mx-auto flex h-16 items-center gap-3 px-4 sm:gap-4 ${home ? "max-w-6xl sm:px-6" : "max-w-5xl"}`}>
+        <div className={`mx-auto flex h-16 items-center gap-3 px-4 sm:gap-4 ${home ? "max-w-6xl sm:px-6" : wide ? "max-w-6xl" : "max-w-5xl"}`}>
           <Link to={session ? (onboarded ? "/matches" : "/onboarding") : "/"} aria-label="TUMBO Bets home" className="shrink-0">
             <Logo />
           </Link>
@@ -72,6 +75,7 @@ export function Layout() {
 
           {session ? (
             <>
+              <SiteNav inlineFrom="xl" />
               {showTabs && (
                 <Link to="/slip" aria-label={`My Slip, ${slipCount} saved`} className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3 pr-4 text-[15px] font-bold transition hover:border-ink md:hidden">
                   {count}<span>My Slip</span>
@@ -100,6 +104,7 @@ export function Layout() {
                   {count}<span className="hidden min-[400px]:inline">My Slip</span>
                 </button>
               )}
+              <SiteNav inlineFrom="lg" />
               {pathname !== "/login" && <Link to="/login" className="btn-secondary hidden h-11 sm:inline-flex">Log in</Link>}
               {pathname !== "/signup" && <Link to="/signup" className="btn-primary h-11">Join free</Link>}
             </>
@@ -107,7 +112,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main className={home ? "flex-1" : `mx-auto w-full max-w-3xl flex-1 px-4 pt-8 ${showTabs ? "pb-28 md:pb-12" : "pb-12"}`}>
+      <main className={home ? "flex-1" : wide ? `flex-1 ${showTabs ? "pb-28 md:pb-16" : "pb-16"}` : `mx-auto w-full max-w-3xl flex-1 px-4 pt-8 ${showTabs ? "pb-28 md:pb-12" : "pb-12"}`}>
         <Outlet />
       </main>
 
@@ -115,6 +120,7 @@ export function Layout() {
         <div className={`mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm ${home ? "max-w-6xl border-t border-ink/15 pb-28 text-ink sm:px-6 sm:pb-6 sm:pr-32" : "max-w-5xl text-ink-faint"}`}>
           <span>&copy; {new Date().getFullYear()} TUMBO</span>
           <span className="flex flex-wrap gap-x-5 gap-y-1">
+            {SITE_LINKS.map((l) => <Link key={l.to} to={l.to} className="hover:underline">{l.label}</Link>)}
             <Link to="/privacy" className="hover:underline">Privacy policy</Link>
             <span>
               Jobs powered by{" "}

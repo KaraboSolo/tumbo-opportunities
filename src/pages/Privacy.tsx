@@ -36,6 +36,16 @@ export function Privacy() {
         </p>
       </section>
       <section>
+        <h2 className="font-semibold text-ink">Free AI tools</h2>
+        <p>
+          The CV builder, letter writer, interview prep and email writer at /tools work without an account. What you
+          type goes to Gemini to write your document; your name, email and phone number stay in your browser and are
+          added to the finished file on your device. We don't save what you make. Your work is kept in your browser for
+          three hours so a reload doesn't lose it, then deleted. The same scrambled code from your internet address
+          is used to limit how often the tools can be used.
+        </p>
+      </section>
+      <section>
         <h2 className="font-semibold text-ink">Chatting with Mehlo</h2>
         <p>
           What you type or say to Mehlo on the home page goes to Gemini to answer you. We don't save the conversation.

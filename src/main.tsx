@@ -22,6 +22,14 @@ import { Letter } from "./pages/Letter";
 import { Interview } from "./pages/Interview";
 import { Privacy } from "./pages/Privacy";
 import { Paused } from "./pages/Paused";
+import { About } from "./pages/About";
+import { Blog, BlogPost } from "./pages/Blog";
+import { Events } from "./pages/Events";
+import { ToolsHome } from "./pages/tools/ToolsHome";
+import { CvTool } from "./pages/tools/CvTool";
+import { LetterTool } from "./pages/tools/LetterTool";
+import { InterviewTool } from "./pages/tools/InterviewTool";
+import { EmailTool } from "./pages/tools/EmailTool";
 import { AdminLayout } from "./admin/AdminLayout";
 import { AdminLogin } from "./admin/AdminLogin";
 import { Overview } from "./admin/Overview";
@@ -53,6 +61,15 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Login />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/paused" element={<Paused />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/blog" element={<Blog />} />
+            <Route path="/blog/:slug" element={<BlogPost />} />
+            <Route path="/tools" element={<ToolsHome />} />
+            <Route path="/tools/cv" element={<CvTool />} />
+            <Route path="/tools/letter" element={<LetterTool />} />
+            <Route path="/tools/interview" element={<InterviewTool />} />
+            <Route path="/tools/email" element={<EmailTool />} />
             <Route path="/onboarding" element={<RequireAuth><Onboarding /></RequireAuth>} />
             <Route path="/matching" element={<RequireAuth><Matching /></RequireAuth>} />
             <Route path="/results" element={<RequireAuth><Results /></RequireAuth>} />
