@@ -7,6 +7,7 @@ import { Logo } from "./Bets";
 import { Icon, type IconName } from "./Icon";
 import { MehloDefs } from "./Mehlo";
 import { SITE_LINKS, SiteNav } from "./SiteNav";
+import { AppPrompt } from "./AppPrompt";
 
 const ALL_TABS: { to: string; label: string; icon: IconName; section: boolean }[] = [
   { to: "/matches", label: "My matches", icon: "sparkles", section: true },
@@ -129,6 +130,8 @@ export function Layout() {
           </span>
         </div>
       </footer>
+
+      {showTabs && <AppPrompt />}
 
       {showTabs && (
         <nav

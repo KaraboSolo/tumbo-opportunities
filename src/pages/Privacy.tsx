@@ -36,6 +36,15 @@ export function Privacy() {
         </p>
       </section>
       <section>
+        <h2 className="font-semibold text-ink">Push notifications</h2>
+        <p>
+          If you turn on notifications, we store a delivery address for that device from your browser's push service
+          (Google, Apple, Mozilla or Microsoft) so we can tell you about new matches. The notification shows the name of
+          the opportunity, never your details. Turn them off any time in Settings; signing out turns them off for that
+          device.
+        </p>
+      </section>
+      <section>
         <h2 className="font-semibold text-ink">Free AI tools</h2>
         <p>
           The CV builder, letter writer, interview prep and email writer at /tools work without an account. What you

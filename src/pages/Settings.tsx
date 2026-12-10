@@ -6,6 +6,7 @@ import { ALL_OPP_TYPES, isValidWhatsApp, normaliseSaNumber, OPP_TYPES, type Pars
 import { Alert, PageTitle, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useIsAdmin } from "../lib/admin";
+import { PushDevice } from "../components/AppPrompt";
 
 export function Settings() {
   const { profile, refreshProfile, signOut } = useAuth();
@@ -134,6 +135,7 @@ export function Settings() {
         <section>
           <h2 className="display mb-3 px-1 text-[28px]">Notifications</h2>
           <div className="panel divide-y divide-hairline">
+            <PushDevice />
             <Toggle label="Email me new matches" checked={notifyEmail} onChange={setNotifyEmail} />
             <Toggle label="WhatsApp me new matches" hint="Coming soon" checked={notifyWhatsapp}
               disabled={!whatsapp.trim()} onChange={setNotifyWhatsapp} />

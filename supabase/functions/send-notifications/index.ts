@@ -3,9 +3,31 @@
 // 2026-11-21; see docs/PRE_LAUNCH.md). notified_at is set only on success.
 // Expired or closed opportunities are never emailed (addendum section 7).
 // Body: { retry?: true } - hourly retry: only users whose last attempt today failed (max 3 tries).
-// WhatsApp is phase 2.
+// Members who allowed notifications on a device also get one web push per daily run. WhatsApp is phase 2.
 import { adminClient, json, requireCron, serve } from "../_shared/http.ts";
 import { digestEmail, firstName, formatSalary, sendEmail } from "../_shared/email.ts";
+import { pushToUser } from "../_shared/push.ts";
+import { settingOn } from "../_shared/candidate.ts";
+
+const TYPE_LABEL: Record<string, string> = {
+  bursary: "bursary", scholarship: "scholarship", learnership: "learnership", internship: "internship",
+  apprenticeship: "apprenticeship", graduate_programme: "graduate programme", job: "job",
+};
+
+/** One short notification for the whole batch: the best match by name, and a count of the rest. */
+function pushFor(rows: Row[]) {
+  const top = rows[0].opportunities;
+  const more = rows.length - 1;
+  const closes = top.closing_date
+    ? `, closes ${new Date(`${top.closing_date}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}`
+    : "";
+  return {
+    title: rows.length === 1 ? `New ${TYPE_LABEL[top.type] ?? "match"} for you` : `${rows.length} new matches for you`,
+    body: `${top.title}${top.organisation ? `, ${top.organisation}` : ""}${closes}${more > 0 ? `. Plus ${more} more.` : "."}`,
+    url: "/matches",
+    tag: "matches",
+  };
+}
 
 const MAX_JOBS = 5;
 const MAX_ATTEMPTS = 3;
@@ -80,7 +102,7 @@ serve(async (req) => {
 
   const { data: profiles, error: pError } = await db
     .from("profiles")
-    .select("id, full_name, contact_email, notify_email, notifications_paused")
+    .select("id, full_name, contact_email, notify_email, notify_push, notifications_paused")
     .in("id", [...byUser.keys()]);
   if (pError) throw pError;
 
@@ -99,11 +121,38 @@ serve(async (req) => {
     attempts.set(l.user_id, a);
   }
 
-  let sent = 0, failed = 0, skipped = 0;
+  // Push goes once per daily run (not on email retries), to members who've allowed it on a device.
+  const pushOn = !body.retry && await settingOn("push_enabled");
+  const { data: pushedToday } = pushOn
+    ? await db.from("notification_log").select("user_id").eq("channel", "push").eq("status", "sent")
+      .gte("created_at", today).in("user_id", [...byUser.keys()])
+    : { data: [] };
+  const alreadyPushed = new Set((pushedToday ?? []).map((r) => r.user_id));
+
+  let sent = 0, failed = 0, skipped = 0, pushed = 0;
   for (const p of profiles ?? []) {
     const userRows = byUser.get(p.id)!;
     const a = attempts.get(p.id) ?? { failed: 0, sent: false };
     const wantsEmail = p.notify_email && !p.notifications_paused && p.contact_email;
+
+    let pushedNow = false;
+    if (pushOn && p.notify_push && !p.notifications_paused && !alreadyPushed.has(p.id)) {
+      try {
+        const n = await pushToUser(p.id, pushFor(userRows));
+        if (n > 0) {
+          pushedNow = true;
+          pushed++;
+          await db.from("notification_log").insert({ user_id: p.id, channel: "push", kind: "digest", status: "sent" });
+        }
+      } catch (err) {
+        console.error(`push for a user failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    // Email off but the push arrived: these matches have been announced.
+    if (!wantsEmail && pushedNow) {
+      await db.from("matches").update({ notified_at: new Date().toISOString() }).in("id", userRows.map((r) => r.id));
+    }
+
     if (!wantsEmail || a.failed >= MAX_ATTEMPTS || (body.retry && a.failed === 0)) {
       skipped++;
       continue;
@@ -139,5 +188,5 @@ serve(async (req) => {
     }
   }
 
-  return json({ sent, failed, skipped, closed_skipped: stale.length });
+  return json({ sent, failed, skipped, pushed, closed_skipped: stale.length });
 });

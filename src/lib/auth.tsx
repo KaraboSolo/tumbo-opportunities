@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { disablePush } from "./pwa";
 import { PROFILE_FIELDS, type Profile } from "./types";
 
 interface AuthState {
@@ -45,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(() => loadProfile(session?.user.id), [loadProfile, session]);
 
   const signOut = useCallback(async () => {
+    // A shared phone or computer shouldn't keep getting this member's notifications after they sign out.
+    await disablePush().catch(() => {});
     await supabase.auth.signOut();
     setProfile(null);
   }, []);
