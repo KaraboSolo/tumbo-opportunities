@@ -51,6 +51,8 @@ async function feed() {
   return { items, totals, listings: { totals, soonest_closing: items.map(short) } };
 }
 
+const CTAS = ["join", "explore", "tools", "cv", "letter", "interview", "email", "blog", "events", "about", "app"];
+
 const today = () => new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 
 const chatSchema = {
@@ -61,7 +63,7 @@ const chatSchema = {
     text: { type: "string" },
     item_ids: { type: "array", items: { type: "integer" } },
     follow: { type: "array", items: { type: "string" } },
-    cta: { type: "string", enum: ["none", "join", "explore"] },
+    cta: { type: "string", enum: ["none", "join", "explore", "tools", "cv", "letter", "interview", "email", "blog", "events", "about", "app"] },
   },
   required: ["text", "item_ids", "follow", "cta"],
 };
@@ -81,7 +83,11 @@ WHAT TO RETURN (JSON)
 - text: your reply, plain text, no markdown, no lists with symbols. Two to four short sentences.
 - item_ids: ids of up to 4 opportunities from <listings>${canSearch ? "" : " or <search_results>"} worth showing as cards under your reply, best first. Empty when none fit. Don't repeat their details at length in text; the cards show them.
 - follow: two or three short follow-up questions the person might tap next, in their voice (under 6 words each).
-- cta: "join" when the best next step is joining (personal matches, Help me apply, the letter writer, interview practice), "explore" to browse everything, otherwise "none".
+- cta: the one button that best helps next. "join" for personal matches, My Slip, Help me apply, the saved letter writer,
+  spoken interview practice or alerts; "explore" to browse everything open; "cv", "letter", "interview" or "email" for
+  that free tool when someone wants a CV, a letter, interview prep or an email right now without signing up; "tools"
+  for the free tools in general; "blog", "events" or "about" when they ask about those pages; "app" when they ask
+  about installing the app or notifications. Otherwise "none".
 ${canSearch
     ? `- search: when the person asks for a kind of opportunity that <listings> may not cover (a field, a company, a place, a type), set search to two to five keywords (for example "engineering bursary", "Eskom", "learnership Durban") and search_types when the type is clear. You'll then get <search_results> and answer again. Otherwise null.`
     : "- search: null. Use <search_results> if they help; if nothing fits, say so honestly and suggest Explore."}`;
@@ -140,7 +146,7 @@ async function chat(req: Request, body: Record<string, unknown>) {
     text: out.text.replace(/\s*[—–]\s*/g, ", ").replace(/\*\*/g, "").trim(),
     items: cards,
     follow: out.follow.filter((f) => typeof f === "string" && f.trim()).slice(0, 3).map((f) => f.slice(0, 60)),
-    cta: ["join", "explore"].includes(out.cta) ? out.cta : "none",
+    cta: CTAS.includes(out.cta) ? out.cta : "none",
   });
 }
 

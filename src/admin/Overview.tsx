@@ -7,6 +7,7 @@ import { AiPauseCard } from "./AiPause";
 import { FeatureSwitches } from "./Features";
 
 interface OverviewData {
+  refreshed_at?: string;
   users: { total: number; matched: number; onboarding: number; errors: number; new_7d: number; email_confirmed: number; paused: number };
   jobs: {
     total: number; active: number; added_24h: number; unembedded: number; last_sync: string | null; api_calls_today: number;
@@ -57,7 +58,7 @@ export function Overview() {
 
   return (
     <div className="animate-rise space-y-8">
-      <AdminTitle title="Overview" subtitle={`Last Adzuna sync ${when(jobs.last_sync)} · last crawl ${when(jobs.last_crawl)}`} />
+      <AdminTitle title="Overview" subtitle={`Last Adzuna sync ${when(jobs.last_sync)} · last crawl ${when(jobs.last_crawl)}${data.refreshed_at ? `. Figures updated ${when(data.refreshed_at)}` : ""}`} />
       <AiPauseCard />
       <FeatureSwitches />
       {storage && <StorageCard s={storage} />}

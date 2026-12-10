@@ -10,7 +10,19 @@ import { TypeBadge } from "./OppBadges";
 import { Icon } from "./Icon";
 
 export interface ChatItem { id?: number; type?: string; title: string; organisation?: string | null; days_left?: number | null; note?: string }
-export interface ChatReply { text: string; items?: ChatItem[]; follow: string[]; cta?: "join" | "explore" | "none" }
+export interface ChatReply { text: string; items?: ChatItem[]; follow: string[]; cta?: string }
+
+/** Buttons Mehlo can offer that go to a page. */
+const PAGE_CTA: Record<string, { to: string; label: string }> = {
+  tools: { to: "/tools", label: "Try the free AI tools" },
+  cv: { to: "/tools/cv", label: "Build my CV free" },
+  letter: { to: "/tools/letter", label: "Write my letter free" },
+  interview: { to: "/tools/interview", label: "Practise my interview" },
+  email: { to: "/tools/email", label: "Write my email" },
+  blog: { to: "/blog", label: "Read the blog" },
+  events: { to: "/events", label: "See events" },
+  about: { to: "/about", label: "About Tumbo" },
+};
 interface Msg extends Partial<ChatReply> { who: "bot" | "me"; text: string; voice?: boolean }
 
 const GREETED = "mehlo-greeted";
@@ -316,6 +328,10 @@ function Bubble({ m, signedIn }: { m: Msg; signedIn: boolean }) {
           </ul>
         )}
         {m.cta === "join" && !signedIn && <Link to="/signup" className="btn-primary h-10 px-4 text-[14px]">Join free</Link>}
+        {m.cta && PAGE_CTA[m.cta] && (
+          <Link to={PAGE_CTA[m.cta].to} className="btn-ink h-10 px-4 text-[14px]">{PAGE_CTA[m.cta].label}</Link>
+        )}
+        {m.cta === "app" && !signedIn && <Link to="/signup" className="btn-primary h-10 px-4 text-[14px]">Join free to get the app</Link>}
         {m.cta === "explore" && (
           <Link to={signedIn ? "/explore" : "/signup"} className="btn-secondary h-10 px-4 text-[14px]">
             {signedIn ? "Explore everything" : "Join free to see everything"}
