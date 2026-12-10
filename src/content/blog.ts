@@ -15,6 +15,8 @@ export interface Post {
   minutes: number;
   tag: string;
   author: Author;
+  /** A short vertical video shown at the top of the post. */
+  video?: { src: string; poster: string; caption: string };
   body: Block[];
 }
 
@@ -56,6 +58,7 @@ export const POSTS: Post[] = [
     minutes: 5,
     tag: "Careers",
     author: { name: "Thabo Nkosi", title: "Talent Acquisition Specialist", company: "Placeholder author", handle: "thabo-nkosi", initials: "TN", tint: "#ffce3a" },
+    video: { src: "/blog/learnership-or-internship.mp4", poster: "/blog/learnership-or-internship.jpg", caption: "Learnership or internship, in 50 seconds" },
     body: [
       { p: "Every week someone asks me which is better, a learnership or an internship. It's like asking whether football or cricket is better. Depends what you're good at, and what you want at the final whistle." },
       { h: "Learnerships: learn, work, get a qualification" },
