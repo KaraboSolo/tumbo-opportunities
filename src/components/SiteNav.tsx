@@ -13,10 +13,12 @@ export const SITE_LINKS = [
 ];
 
 /**
- * Events, About, Blog and AI Tools. Inline links where there's room (from `inlineFrom`); below that a menu
- * button that opens a full-screen menu.
+ * Events, About, Blog and AI Tools.
+ * Visitors: inline links on large screens, a full-screen menu below that.
+ * Members (whose header already has their own tabs): a "More" dropdown on tablets and up, the full-screen
+ * menu on phones.
  */
-export function SiteNav({ inlineFrom }: { inlineFrom: "lg" | "xl" }) {
+export function SiteNav({ variant }: { variant: "visitor" | "member" }) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const { session } = useAuth();
@@ -41,8 +43,8 @@ export function SiteNav({ inlineFrom }: { inlineFrom: "lg" | "xl" }) {
     };
   }, [open]);
 
-  const inline = inlineFrom === "lg" ? "hidden lg:flex" : "hidden xl:flex";
-  const button = inlineFrom === "lg" ? "lg:hidden" : "xl:hidden";
+  const inline = variant === "visitor" ? "hidden lg:flex" : "hidden";
+  const button = variant === "visitor" ? "lg:hidden" : "md:hidden";
 
   return (
     <>
@@ -50,12 +52,14 @@ export function SiteNav({ inlineFrom }: { inlineFrom: "lg" | "xl" }) {
         {SITE_LINKS.map((l) => (
           <NavLink key={l.to} to={l.to}
             className={({ isActive }) =>
-              `rounded-full px-3 py-2 text-[15px] font-semibold transition ${isActive ? "bg-lilac text-brand" : "text-ink-soft hover:text-ink"}`}>
+              `whitespace-nowrap rounded-full px-3 py-2 text-[15px] font-semibold transition ${isActive ? "bg-lilac text-brand" : "text-ink-soft hover:text-ink"}`}>
             {l.label}
             {l.to === "/tools" && <span className="ml-1.5 rounded-full bg-sun px-1.5 py-0.5 text-[11px] font-extrabold text-ink">Free</span>}
           </NavLink>
         ))}
       </nav>
+
+      {variant === "member" && <MoreMenu />}
 
       <button ref={menuBtn} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-haspopup="dialog" aria-label="Menu"
         className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink transition hover:bg-canvas ${button}`}>
@@ -111,5 +115,53 @@ export function SiteNav({ inlineFrom }: { inlineFrom: "lg" | "xl" }) {
         document.body,
       )}
     </>
+  );
+}
+
+/** Members on tablets and up: one "More" button with the site pages in a dropdown. */
+function MoreMenu() {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  const here = SITE_LINKS.some((l) => pathname.startsWith(l.to));
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    addEventListener("pointerdown", onDown);
+    addEventListener("keydown", onKey);
+    return () => { removeEventListener("pointerdown", onDown); removeEventListener("keydown", onKey); };
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative hidden md:block">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
+        className={`inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full pl-4 pr-3 text-[15px] font-semibold transition ${
+          open || here ? "bg-lilac text-brand" : "text-ink-soft hover:bg-canvas hover:text-ink"}`}>
+        More
+        <span className="hidden rounded-full bg-sun px-1.5 py-0.5 text-[11px] font-extrabold text-ink lg:inline">Free tools</span>
+        <Icon name="chevronRight" className={`h-4 w-4 transition ${open ? "-rotate-90" : "rotate-90"}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-[calc(100%+10px)] z-50 w-[320px] animate-rise rounded-3xl bg-white p-2 shadow-lift ring-1 ring-hairline"
+          style={{ animationDuration: "200ms" }}>
+          {SITE_LINKS.map((l) => (
+            <NavLink key={l.to} to={l.to} role="menuitem"
+              className={({ isActive }) => `flex items-center gap-3 rounded-2xl px-4 py-3 transition ${isActive ? "bg-lilac" : "hover:bg-canvas"}`}>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-[16px] font-bold text-ink">
+                  {l.label}
+                  {l.to === "/tools" && <span className="rounded-full bg-sun px-1.5 py-0.5 text-[11px] font-extrabold">Free</span>}
+                </span>
+                <span className="block text-[13px] text-ink-faint">{l.hint}</span>
+              </span>
+              <Icon name="chevronRight" className="h-4 w-4 text-ink-faint" />
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

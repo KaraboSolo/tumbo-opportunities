@@ -75,7 +75,7 @@
     @apply inline-flex gap-1 rounded-full bg-canvas p-1;
   }
   .segmented > * {
-    @apply rounded-full px-4 py-1.5 text-[15px] font-semibold text-ink-soft transition duration-200;
+    @apply whitespace-nowrap rounded-full px-4 py-1.5 text-[15px] font-semibold text-ink-soft transition duration-200;
   }
   .segmented > [aria-selected="true"],
   .segmented > .active {

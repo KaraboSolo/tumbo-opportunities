@@ -62,7 +62,7 @@ export function Layout() {
           </Link>
 
           {showTabs && (
-            <nav className="segmented ml-2 hidden md:inline-flex" aria-label="Sections">
+            <nav className="segmented ml-1 hidden md:inline-flex md:[&>*]:px-3 lg:ml-2 lg:[&>*]:px-4" aria-label="Sections">
               {TABS.filter((t) => t.section).map((t) => (
                 <NavLink key={t.to} to={t.to} className={({ isActive }) => (isActive ? "active" : "hover:text-ink")}>
                   {t.label}
@@ -76,7 +76,7 @@ export function Layout() {
 
           {session ? (
             <>
-              <SiteNav inlineFrom="xl" />
+              <SiteNav variant="member" />
               {showTabs && (
                 <Link to="/slip" aria-label={`My Slip, ${slipCount} saved`} className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-hairline pl-3 pr-4 text-[15px] font-bold transition hover:border-ink md:hidden">
                   {count}<span>My Slip</span>
@@ -105,7 +105,7 @@ export function Layout() {
                   {count}<span className="hidden min-[400px]:inline">My Slip</span>
                 </button>
               )}
-              <SiteNav inlineFrom="lg" />
+              <SiteNav variant="visitor" />
               {pathname !== "/login" && <Link to="/login" className="btn-secondary hidden h-11 sm:inline-flex">Log in</Link>}
               {pathname !== "/signup" && <Link to="/signup" className="btn-primary h-11">Join free</Link>}
             </>
